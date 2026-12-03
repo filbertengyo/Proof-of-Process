@@ -1,0 +1,190 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Lint (${{ matrix.component }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { component: backend, kind: go }
+          - { component: oracle, kind: go }
+          - { component: frontend, kind: node }
+          - { component: smart-contract, kind: foundry }
+    defaults:
+      run:
+        working-directory: ${{ matrix.component }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          submodules: ${{ matrix.kind == 'foundry' && 'recursive' || 'false' }}
+
+      - if: matrix.kind == 'go'
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: ${{ matrix.component }}/go.mod
+          cache-dependency-path: ${{ matrix.component }}/go.mod
+      - name: gofmt
+        if: matrix.kind == 'go'
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::These files need gofmt:"; echo "$unformatted"; exit 1
+          fi
+      - name: go vet
+        if: matrix.kind == 'go'
+        run: go vet ./...
+
+      - if: matrix.kind == 'node'
+        uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: ${{ matrix.component }}/package-lock.json
+      - if: matrix.kind == 'node'
+        run: npm ci
+      - name: Biome (lint + format)
+        if: matrix.kind == 'node'
+        run: npx biome ci .
+      - name: Type check
+        if: matrix.kind == 'node'
+        run: npx tsc --noEmit
+
+      - if: matrix.kind == 'foundry'
+        uses: foundry-rs/foundry-toolchain@v1
+      - name: forge fmt
+        if: matrix.kind == 'foundry'
+        run: forge fmt --check
+
+  test:
+    name: Test (${{ matrix.component }})
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { component: backend, kind: go }
+          - { component: oracle, kind: go }
+          - { component: frontend, kind: node }
+          - { component: smart-contract, kind: foundry }
+    defaults:
+      run:
+        working-directory: ${{ matrix.component }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          submodules: ${{ matrix.kind == 'foundry' && 'recursive' || 'false' }}
+
+      - if: matrix.kind == 'go'
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: ${{ matrix.component }}/go.mod
+          cache-dependency-path: ${{ matrix.component }}/go.mod
+      - name: go test
+        if: matrix.kind == 'go'
+        run: go test -race -v ./...
+
+      - if: matrix.kind == 'node'
+        uses: actions/setup-node@v6
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: ${{ matrix.component }}/package-lock.json
+      - if: matrix.kind == 'node'
+        run: npm ci
+      - name: npm test
+        if: matrix.kind == 'node'
+        run: npm test
+
+      - if: matrix.kind == 'foundry'
+        uses: foundry-rs/foundry-toolchain@v1
+      - name: forge test
+        if: matrix.kind == 'foundry'
+        run: forge test -vvv
+
+  build:
+    name: Build (${{ matrix.component }})
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { component: backend, kind: docker }
+          - { component: oracle, kind: docker }
+          - { component: frontend, kind: docker }
+          - { component: smart-contract, kind: foundry }
+    defaults:
+      run:
+        working-directory: ${{ matrix.component }}
+    env:
+      PUSH_IMAGE: ${{ github.event_name == 'push' }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+          submodules: ${{ matrix.kind == 'foundry' && 'recursive' || 'false' }}
+
+      - if: matrix.kind == 'docker'
+        uses: docker/setup-buildx-action@v3
+      - if: matrix.kind == 'docker' && env.PUSH_IMAGE == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        if: matrix.kind == 'docker'
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}/${{ matrix.component }}
+          flavor: latest=false
+          tags: |
+            type=ref,event=branch
+            type=sha
+      - name: docker build
+        if: matrix.kind == 'docker'
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.component }}
+          platforms: linux/amd64
+          push: ${{ env.PUSH_IMAGE == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+
+      - if: matrix.kind == 'foundry'
+        uses: foundry-rs/foundry-toolchain@v1
+      - name: forge build
+        if: matrix.kind == 'foundry'
+        run: |
+          forge build --sizes
+          mkdir -p ../dist
+          tar -czf ../dist/contracts-artifacts.tar.gz --exclude=build-info out
+      - if: matrix.kind == 'foundry'
+        uses: actions/upload-artifact@v5
+        with:
+          name: build-${{ matrix.component }}
+          path: dist/*
+          if-no-files-found: error
