@@ -1,0 +1,21 @@
+export UID
+export GID="$(id -g)"
+
+deactivate() {
+    unset on
+}
+
+on() {
+    if [ $# -ge 2 ]; then
+        old="$PWD"
+        dir="$1"
+        if [ -d "$dir" ]; then
+            cd "$dir"
+            shift
+            "$@"
+            cd "$old"
+        else
+            echo "directory $dir not found"
+        fi
+    fi
+}
