@@ -1,8 +1,22 @@
+if [ ! -d "$PWD/.git" ]; then
+    echo "script must be sourced from repo root!"
+    return 1
+fi
+
+_OLD_GID="$GID"
+
 export UID
 export GID="$(id -g)"
 
+_OLD_ROOT="$ROOT"
+ROOT="$PWD"
+
 deactivate() {
+    GID="$_OLD_GID"
+    ROOT="$_OLD_ROOT"
     unset on
+    unset apply
+    unset deactivate
 }
 
 on() {
@@ -10,12 +24,22 @@ on() {
         old="$PWD"
         dir="$1"
         if [ -d "$dir" ]; then
-            cd "$dir"
+            cd "$ROOT/$dir"
             shift
             "$@"
             cd "$old"
         else
             echo "directory $dir not found"
         fi
+    fi
+}
+
+apply() {
+    if [ ! -n "$1" ]; then
+        echo "apply what?"
+    elif [ "$1" = "contracts" ]; then
+        "$ROOT/scripts/apply_contract.py"
+    else
+        echo "nuh uh"
     fi
 }
