@@ -1,0 +1,61 @@
+services:
+
+  frontend:
+    build:
+      context: frontend
+      dockerfile: Dev.Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8080:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - ./.cache/config:/app/public/config:ro
+
+  backend:
+    build:
+      context: backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "5761:80"
+    volumes:
+      - ./.cache/config:/config:ro
+    depends_on:
+      - backenddb
+
+  backenddb:
+    image: postgres:19-alpine
+    restart: unless-stopped
+    shm_size: 128mb
+    environment:
+      POSTGRES_USER: root
+      POSTGRES_PASSWORD: root
+      POSTGRES_DB: root
+    volumes:
+      - pgdata:/var/lib/postgresql
+
+  oracle:
+    build:
+      context: oracle
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    volumes:
+      - ./.cache/config:/config:ro
+
+#  chain:
+#    image: ethereum/client-go:release-1.17
+#    restart: unless-stopped
+#    command: /init.sh
+#    ports:
+#      - "30303:30303"
+#      - "8545:8545"
+#      - "8546:8546"
+#    volumes:
+#      - ./chain/genesis.json:/genesis.json:ro
+#      - ./chain/init.sh:/init.sh
+#      - chaindata:/chaindata
+
+volumes:
+  pgdata:
+  chaindata:
