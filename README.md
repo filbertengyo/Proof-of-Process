@@ -9,7 +9,7 @@
 - Forge
 
 ## Development
-- There are scripts in ./scripts
+- Source from ./source with `. ./source`
 
 ## References
 - [Oracle implementation tutorial](https://medium.com/@pedrodc/implementing-a-blockchain-oracle-on-ethereum-cedc7e26b49e)
