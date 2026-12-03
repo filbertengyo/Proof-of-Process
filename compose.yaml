@@ -5,6 +5,7 @@ services:
       context: frontend
       dockerfile: Dev.Dockerfile
     restart: unless-stopped
+    user: "${UID:-1000}:${GID:-1000}"
     ports:
       - "8080:3000"
     volumes:
