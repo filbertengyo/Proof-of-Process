@@ -32,6 +32,9 @@ docker compose up -d
 | Backend  | http://localhost:5761   |
 | Chain    | http://127.0.0.1:8545   |
 
+The frontend loads service endpoints at runtime from `frontend/endpoints.json` (mounted at `/config/endpoints.json`),
+so routing isn't baked into the image.
+
 ### Deploying contracts
 1. Start the dev chain: `docker compose up -d chain`
 2. Deploy: `apply contracts`

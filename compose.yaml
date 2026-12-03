@@ -12,6 +12,7 @@ services:
       - ./frontend:/app
       - /app/node_modules
       - ./.cache/config:/app/public/config:ro
+      - ./frontend/endpoints.json:/app/public/config/endpoints.json:ro
 
   backend:
     build:
@@ -20,8 +21,6 @@ services:
     restart: unless-stopped
     ports:
       - "5761:80"
-    volumes:
-      - ./.cache/config:/config:ro
     depends_on:
       - backenddb
 
