@@ -42,19 +42,19 @@ services:
     restart: unless-stopped
     volumes:
       - ./.cache/config:/config:ro
+    depends_on:
+      - chain
 
-#  chain:
-#    image: ethereum/client-go:release-1.17
-#    restart: unless-stopped
-#    command: /init.sh
-#    ports:
-#      - "30303:30303"
-#      - "8545:8545"
-#      - "8546:8546"
-#    volumes:
-#      - ./chain/genesis.json:/genesis.json:ro
-#      - ./chain/init.sh:/init.sh
-#      - chaindata:/chaindata
+  chain:
+    image: ethereum/client-go:release-1.17
+    restart: unless-stopped
+    command: --dev --http --http.addr 0.0.0.0 --http.vhosts "*" --http.api eth,web3,net --http.corsdomain "*"
+    environment:
+      GETH_DATADIR: /chaindata
+    ports:
+      - "127.0.0.1:8545:8545"
+    volumes:
+      - chaindata:/chaindata
 
 volumes:
   pgdata:
