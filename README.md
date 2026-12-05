@@ -18,7 +18,7 @@ Source the helpers from the repo root:
 
 This exports `UID`/`GID` for Docker Compose and adds:
 - `on <dir> <command...>`: run a command inside a repo subdirectory, e.g. `on smart-contract forge test`
-- `apply contracts`: deploy the smart contracts (see below)
+- `apply contracts`: deploy the smart contracts (see [smart-contract/README.md](smart-contract/README.md#deploying))
 - `deactivate`: remove the helpers again
 
 ### Running the stack
@@ -36,18 +36,7 @@ The frontend loads service endpoints at runtime from `frontend/endpoints.json` (
 so routing isn't baked into the image.
 
 ### Deploying contracts
-1. Start the dev chain: `docker compose up -d chain`
-2. Deploy: `apply contracts`
-
-This runs `smart-contract/script/Deploy.s.sol` and writes the deployed addresses to
-`.cache/config/smart-contracts.json` as `{"ContractName": "0xaddress"}`. The frontend,
-backend and oracle read that file through their mounted `/config` directory.
-
-By default the deployment is signed with the dev chain's unlocked account. To deploy elsewhere, set:
-- `RPC_URL`: chain RPC endpoint (default `http://127.0.0.1:8545`)
-- `PRIVATE_KEY`: deployer key
-
-Each run deploys fresh contracts and overwrites the file. To deploy a new contract, add it to `Deploy.s.sol`.
+See [smart-contract/README.md](smart-contract/README.md#deploying).
 
 ## References
 - [Oracle implementation tutorial](https://medium.com/@pedrodc/implementing-a-blockchain-oracle-on-ethereum-cedc7e26b49e)

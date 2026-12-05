@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Deploy the contracts in smart-contract/script/Deploy.s.sol and write a
-{"ContractName": "0xaddress"} mapping to .cache/config/smart-contracts.json.
+{"ContractName": "0xproxy"} mapping to .cache/config/smart-contracts.json.
 
 Environment:
   RPC_URL      chain RPC endpoint (default: http://127.0.0.1:8545)
@@ -17,15 +17,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT_DIR = ROOT / "smart-contract"
 DEPLOY_SCRIPT = "script/Deploy.s.sol"
+DEPLOY_OUTPUT = CONTRACT_DIR / "cache" / "deployments.json"
 DEFAULT_OUT = ROOT / ".cache" / "config" / "smart-contracts.json"
 
 
-def run(*args: str, capture: bool = True) -> str:
+def run(*args: str, capture: bool = True, env: dict[str, str] | None = None) -> str:
     result = subprocess.run(
-        args, cwd=CONTRACT_DIR, check=True, text=True,
+        args, cwd=CONTRACT_DIR, check=True, text=True, env=env,
         stdout=subprocess.PIPE if capture else None,
     )
     return result.stdout.strip() if capture else ""
+
+
+def recorded_proxies(out: Path) -> dict[str, str]:
+    try:
+        return json.loads(out.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
 
 
 def main() -> int:
@@ -33,7 +41,7 @@ def main() -> int:
     rpc_url = os.environ.get("RPC_URL", "http://127.0.0.1:8545")
 
     try:
-        chain_id = run("cast", "chain-id", "--rpc-url", rpc_url)
+        run("cast", "chain-id", "--rpc-url", rpc_url)
     except subprocess.CalledProcessError:
         print(f"cannot reach chain at {rpc_url} (is it running? try: docker compose up -d chain)",
               file=sys.stderr)
@@ -49,17 +57,17 @@ def main() -> int:
             return 1
         signer = ["--unlocked", "--sender", accounts[0]]
 
-    run("forge", "script", DEPLOY_SCRIPT, "--rpc-url", rpc_url, "--broadcast", *signer,
-        capture=False)
-
-    broadcast = CONTRACT_DIR / "broadcast" / Path(DEPLOY_SCRIPT).name / chain_id / "run-latest.json"
-    transactions = json.loads(broadcast.read_text())["transactions"]
-    contracts = {
-        tx["contractName"]: tx["contractAddress"]
-        for tx in transactions
-        if tx.get("transactionType") in ("CREATE", "CREATE2")
+    env = {
+        **os.environ,
+        **{f"PROXY_{name}": addr for name, addr in recorded_proxies(out).items()},
+        "DEPLOY_OUTPUT": str(DEPLOY_OUTPUT),
     }
+    DEPLOY_OUTPUT.unlink(missing_ok=True)
 
+    run("forge", "script", DEPLOY_SCRIPT, "--rpc-url", rpc_url, "--broadcast", "--skip-simulation", *signer,
+        capture=False, env=env)
+
+    contracts = json.loads(DEPLOY_OUTPUT.read_text())
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(contracts, indent=2) + "\n")
     print(f"wrote {len(contracts)} contract(s) to {out}")
