@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Deploy the contracts in smart-contract/script/Deploy.s.sol and write a
-{"ContractName": "0xproxy"} mapping to .cache/config/smart-contracts.json.
+{"ContractName": "0xproxy"} mapping to config/smart-contracts.json.
 
 Environment:
   RPC_URL      chain RPC endpoint (default: http://127.0.0.1:8545)
@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CONTRACT_DIR = ROOT / "smart-contract"
 DEPLOY_SCRIPT = "script/Deploy.s.sol"
 DEPLOY_OUTPUT = CONTRACT_DIR / "cache" / "deployments.json"
-DEFAULT_OUT = ROOT / ".cache" / "config" / "smart-contracts.json"
+DEFAULT_OUT = ROOT / "config" / "smart-contracts.json"
 
 
 def run(*args: str, capture: bool = True, env: dict[str, str] | None = None) -> str:

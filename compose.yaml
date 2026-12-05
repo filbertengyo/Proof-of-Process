@@ -11,8 +11,7 @@ services:
     volumes:
       - ./frontend:/app
       - /app/node_modules
-      - ./.cache/config:/app/public/config:ro
-      - ./frontend/endpoints.json:/app/public/config/endpoints.json:ro
+      - ./config:/app/public/config:ro
 
   backend:
     build:
@@ -41,7 +40,7 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     volumes:
-      - ./.cache/config:/config:ro
+      - ./config:/config:ro
     depends_on:
       - chain
 

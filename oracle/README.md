@@ -22,5 +22,5 @@ It is not part of the image, so mount it into the container. Mounting the direct
 services:
   oracle:
     volumes:
-      - ./.cache/config:/config:ro
+      - ./config:/config:ro
 ```

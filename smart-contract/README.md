@@ -5,7 +5,7 @@
 2. Deploy: `apply contracts` (from the helper shell, see the [root README](../README.md#helper-shell))
 
 This runs `script/Deploy.s.sol` (via `scripts/apply_contract.py` in the repo root) and writes the contract addresses to
-`.cache/config/smart-contracts.json` as `{"ContractName": "0xaddress"}`. The frontend,
+`config/smart-contracts.json` as `{"ContractName": "0xaddress"}`. The frontend,
 backend and oracle read that file through their mounted `/config` directory.
 
 By default the deployment is signed with the dev chain's unlocked account. To deploy elsewhere, set:

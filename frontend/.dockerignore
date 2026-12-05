@@ -6,4 +6,3 @@ Dev.Dockerfile
 .dockerignore
 .gitignore
 README.md
-endpoints.json

@@ -10,7 +10,7 @@ The app fetches them from the same origin it is served from:
 | `endpoints.json`      | `/config/endpoints.json`     | Addresses of the services the browser talks to |
 | `smart-contracts.json`| `/config/smart-contracts.json` | Deployed contract addresses              |
 
-Neither file is part of the image (`endpoints.json` is in `.dockerignore`). If one is missing, its URL returns `404`.
+Neither file is part of the image; both live in the repo's root `config/` directory. If one is missing, its URL returns `404`.
 
 ### `endpoints.json`
 
@@ -73,5 +73,4 @@ Browsers may cache them, so after a change some users may see the old version fo
 The dev setup (`Dev.Dockerfile`, run by the root `compose.yaml`) serves the app with Vite, which serves `public/` at
 the site root. Compose mounts the files into `/app/public/config/`, so the URLs are the same as in production:
 
-- `.cache/config` → `/app/public/config` (provides `smart-contracts.json`)
-- `frontend/endpoints.json` → `/app/public/config/endpoints.json`
+- `config/` → `/app/public/config` (provides `endpoints.json` and `smart-contracts.json`)
