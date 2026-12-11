@@ -8,10 +8,13 @@ services:
     user: "${UID:-1000}:${GID:-1000}"
     ports:
       - "8080:3000"
+    env_file: .env
+    environment:
+      - CHAIN_URL
+      - BACKEND_URL
     volumes:
       - ./frontend:/app
       - /app/node_modules
-      - ./config:/app/public/config:ro
 
   backend:
     build:
@@ -28,9 +31,9 @@ services:
     restart: unless-stopped
     shm_size: 128mb
     environment:
-      POSTGRES_USER: root
-      POSTGRES_PASSWORD: root
-      POSTGRES_DB: root
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - pgdata:/var/lib/postgresql
 
@@ -39,8 +42,7 @@ services:
       context: oracle
       dockerfile: Dockerfile
     restart: unless-stopped
-    volumes:
-      - ./config:/config:ro
+    env_file: .env
     depends_on:
       - chain
 

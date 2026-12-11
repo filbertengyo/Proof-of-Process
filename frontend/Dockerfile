@@ -11,9 +11,6 @@ RUN npm run build
 
 FROM nginx:alpine
 
-RUN mkdir /config && \
-    ln -s /config /usr/share/nginx/html/config
-
 COPY <<'CONF' /etc/nginx/conf.d/default.conf
 server {
     listen 80;
@@ -21,11 +18,13 @@ server {
     location / {
         try_files $uri $uri/ /index.html;
     }
-    location /config/ {
+    location = /env.json {
+        add_header Cache-Control "no-store";
         try_files $uri =404;
     }
 }
 CONF
 
 COPY --from=build /app/dist /usr/share/nginx/html
+COPY --chmod=755 scripts/generate-env-json.sh /docker-entrypoint.d/40-generate-env-json.sh
 EXPOSE 80

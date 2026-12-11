@@ -7,4 +7,4 @@ COPY package.json package-lock.json ./
 RUN npm ci && chmod -R 777 node_modules
 
 EXPOSE 3000
-CMD [ "npm", "run", "dev", "--", "--host" ]
+CMD [ "sh", "-c", "sh scripts/generate-env-json.sh public/env.json && exec npm run dev -- --host" ]

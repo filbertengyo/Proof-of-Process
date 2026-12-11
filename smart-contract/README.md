@@ -1,21 +1,60 @@
 # Smart Contract
 
 ## Deploying
-1. Start the dev chain: `docker compose up -d chain`
-2. Deploy: `apply contracts` (from the helper shell, see the [root README](../README.md#helper-shell))
+`script/Deploy.s.sol` deploys every contract behind an OpenZeppelin `TransparentUpgradeableProxy`. It
+reads the addresses of existing proxies from environment variables and writes the resulting proxy addresses
+to a JSON file. It doesn't read or write any other config.
 
-This runs `script/Deploy.s.sol` (via `scripts/apply_contract.py` in the repo root) and writes the contract addresses to
-`config/smart-contracts.json` as `{"ContractName": "0xaddress"}`. The frontend,
-backend and oracle read that file through their mounted `/config` directory.
+### Inputs
+| Environment variable | Required | Meaning                                                                  |
+|----------------------|----------|--------------------------------------------------------------------------|
+| `CONTRACT_<NAME>`    | no       | Existing proxy of the contract `<NAME>`; upgraded instead of replaced    |
+| `DEPLOY_OUTPUT`      | yes      | Path of the JSON file to write                                           |
 
-By default the deployment is signed with the dev chain's unlocked account. To deploy elsewhere, set:
-- `RPC_URL`: chain RPC endpoint (default `http://127.0.0.1:8545`)
-- `PRIVATE_KEY`: deployer key
+`foundry.toml` only allows the script to write under `cache/` (`fs_permissions`), so `DEPLOY_OUTPUT` must be
+in there.
 
-Every contract sits behind an OpenZeppelin `TransparentUpgradeableProxy`, and the addresses in the
-file are the proxies. Each run deploys new implementations and upgrades the proxies listed in the file
-to them, so addresses and stored state are kept. A contract with no proxy yet (new, or its entry is missing
-or not a proxy) gets a new one. Upgrading requires the same deployer key that created the proxy.
+`<NAME>` is the contract's name in upper snake case, prefixed with `CONTRACT_`: `Counter` becomes
+`CONTRACT_COUNTER`, `ProofRegistry` becomes `CONTRACT_PROOF_REGISTRY`, `ERC20Token` becomes
+`CONTRACT_ERC20_TOKEN` (see `envKey()`). Choose contract names that stay distinct after this conversion.
+
+### Output
+`DEPLOY_OUTPUT` gets one entry per deployed contract, keyed the same way, holding its proxy address:
+
+```json
+{
+  "CONTRACT_COUNTER": "0xdB7d6AB1f17c6b31909aE466702703dAEf9269Cf"
+}
+```
+
+Feed these back in as environment variables on the next run to upgrade the same proxies.
+
+### Behaviour
+Each run deploys new implementations. For each contract:
+- `CONTRACT_<NAME>` set to a proxy: the proxy is upgraded to the new implementation, so its address and
+  stored state are kept. This needs the same deployer key that created the proxy.
+- `CONTRACT_<NAME>` unset, or not a proxy: a new proxy is created.
+
+### Running it directly
+```sh
+DEPLOY_OUTPUT=$PWD/cache/deployments.json CONTRACT_COUNTER=0x... \
+  forge script script/Deploy.s.sol --rpc-url http://127.0.0.1:8545 --broadcast --skip-simulation \
+  --private-key <key>     # or: --unlocked --sender <address>
+```
+
+For `--skip-simulation`, see [Gas on the dev chain](#gas-on-the-dev-chain).
+
+### In this repo
+You normally don't run it directly. `make up` and `make contracts` call `scripts/apply_contract.py`
+in the repo root, which handles everything outside the deploy script:
+- Waits for the chain, then picks the signer: `PRIVATE_KEY` if set, otherwise the dev chain's unlocked account.
+  It reads `RPC_URL` (default `http://127.0.0.1:8545`), `PRIVATE_KEY` and `CHAIN_WAIT` from the environment
+  or the root `.env`.
+- Passes the `CONTRACT_*` lines from the root `.env` to the script.
+- Writes the output back into `.env`. It replaces the `CONTRACT_*` lines and removes ones for contracts no longer
+  deployed. Other lines are left as they are.
+
+See the [root README](../README.md#running-the-stack) for how the services get these values.
 
 ### Writing contracts
 Every contract inherits `src/Upgradeable.sol`:
@@ -69,10 +108,10 @@ Use steps only when some state must start non-zero (an owner, a trusted address,
 deploy with none. Steps can be added later, starting at 1, and must come before their `deploy()`.
 
 `deploy()` returns the proxy address, so it can be passed to later contracts. To start over with a
-fresh proxy, remove the contract's entry from `smart-contracts.json`.
+fresh proxy, leave its `CONTRACT_<NAME>` unset (in this repo, remove its line from the root `.env`).
 
 ### Gas on the dev chain
 The geth dev chain charges more gas for storage writes and contract creation than forge's local
-simulation expects, so `apply_contract.py` runs `forge script` with `--skip-simulation` to use the
-node's own gas estimates. The script itself still runs locally first, so failing steps are caught
+simulation expects, so run `forge script` with `--skip-simulation` to use the node's own gas
+estimates (`make up` does). The script itself still runs locally first, so failing steps are caught
 before any transaction is sent.

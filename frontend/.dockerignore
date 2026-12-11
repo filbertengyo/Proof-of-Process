@@ -6,3 +6,4 @@ Dev.Dockerfile
 .dockerignore
 .gitignore
 README.md
+public/env.json

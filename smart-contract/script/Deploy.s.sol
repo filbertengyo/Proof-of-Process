@@ -48,7 +48,8 @@ contract DeployScript is Script {
         }
         require(impl != address(0), string.concat("failed to deploy ", name));
 
-        proxy = vm.envOr(string.concat("PROXY_", name), address(0));
+        string memory key = envKey(name);
+        proxy = vm.envOr(key, address(0));
         address admin = proxy == address(0) ? address(0) : address(uint160(uint256(vm.load(proxy, ADMIN_SLOT))));
         if (admin == address(0) && proxy != address(0)) {
             console.log("%s: %s is not a proxy, creating a new one", name, proxy);
@@ -73,7 +74,31 @@ contract DeployScript is Script {
         }
 
         delete steps;
-        output = vm.serializeAddress("deployments", name, proxy);
+        output = vm.serializeAddress("deployments", key, proxy);
+    }
+
+    /// Transforms a deployed contract's name into env key format: CONTRACT_
+    /// followed by the name in upper snake case, e.g. ProofRegistry becomes
+    /// CONTRACT_PROOF_REGISTRY and ERC20Token becomes CONTRACT_ERC20_TOKEN.
+    function envKey(string memory name) internal pure returns (string memory) {
+        bytes memory s = bytes(name);
+        bytes memory out = new bytes(s.length * 2);
+        uint256 n = 0;
+        for (uint256 i = 0; i < s.length; i++) {
+            bytes1 c = s[i];
+            bool upper = c >= "A" && c <= "Z";
+            if (upper && i > 0) {
+                bytes1 prev = s[i - 1];
+                bool prevUpper = prev >= "A" && prev <= "Z";
+                bool nextLower = i + 1 < s.length && s[i + 1] >= "a" && s[i + 1] <= "z";
+                if (!prevUpper || nextLower) out[n++] = "_";
+            }
+            out[n++] = c >= "a" && c <= "z" ? bytes1(uint8(c) - 32) : c;
+        }
+        assembly {
+            mstore(out, n)
+        }
+        return string.concat("CONTRACT_", string(out));
     }
 
     /// The call that runs the queued steps after `version`: nothing, the step

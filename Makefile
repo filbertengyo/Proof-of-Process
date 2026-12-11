@@ -3,6 +3,11 @@
 #   make test       test all components     (test-backend, ...)
 #   make build      build all components    (build-backend, ...)
 #   make fmt        auto-format all components
+#   make up         start the stack: chain, then contracts, then the rest
+#   make contracts  redeploy contracts to the running chain, then apply .env (no rebuild)
+#   make restart    apply .env changes to the running stack, without rebuilding
+#   make down       stop the stack
+#   make chain      start only the dev chain
 #   make docker     build Docker images via docker compose
 #   make clean      remove build outputs
 
@@ -11,7 +16,7 @@ COMPONENTS    := $(GO_COMPONENTS) frontend smart-contract
 DIST          := dist
 
 .DEFAULT_GOAL := all
-.PHONY: all help lint test build fmt docker clean \
+.PHONY: all help lint test build fmt up contracts restart down chain docker clean \
 	$(addprefix lint-,$(COMPONENTS)) \
 	$(addprefix test-,$(COMPONENTS)) \
 	$(addprefix build-,$(COMPONENTS)) \
@@ -80,10 +85,42 @@ build-smart-contract:
 fmt-smart-contract:
 	cd smart-contract && forge fmt
 
+# ---- Stack ------------------------------------------------------------------
+# Every service reads the root .env. The contract addresses in it come from the
+# chain, so the chain starts first, the contracts are deployed and written to
+# .env, and only then do the services that read them start.
+
+COMPOSE := docker compose
+# For the frontend dev container, which runs as the calling user.
+export UID := $(shell id -u)
+export GID := $(shell id -g)
+
+.env:
+	cp .env.example $@
+	@echo "created .env from .env.example"
+
+up: .env
+	$(COMPOSE) up -d chain
+	python3 scripts/apply_contract.py
+	$(COMPOSE) up -d --build
+
+contracts: .env
+	python3 scripts/apply_contract.py
+	$(COMPOSE) up -d
+
+restart: .env
+	$(COMPOSE) up -d
+
+down:
+	$(COMPOSE) down
+
+chain: .env
+	$(COMPOSE) up -d chain
+
 # ---- Misc -------------------------------------------------------------------
 
-docker:
-	docker compose build
+docker: .env
+	$(COMPOSE) build
 
 clean:
 	rm -rf $(DIST) frontend/dist
