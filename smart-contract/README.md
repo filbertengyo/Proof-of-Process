@@ -112,3 +112,35 @@ drand's API reports. Verifying a round costs about 200k gas.
 **Callbacks** run with exactly the gas their request asked for. One that reverts or runs out of gas doesn't block the
 round: `RandomnessDelivered` reports `success = false`, the value stays readable with `randomnessOf()`, and the request
 can't be retried, so size the limit generously (see [Gas on the dev chain](#gas-on-the-dev-chain)).
+
+## Proof of process (`ProofOfProcess`)
+`src/ProofOfProcess.sol` records how a digital artwork was made as a chain of checkpoint hashes. Only hashes go
+on-chain; the snapshots and stroke logs stay off-chain, and the hashes show whether they were changed. The contract
+proves the integrity, order and timing of what was recorded. It doesn't prove a human made the work: that judgment is
+made off-chain.
+
+It has no admin. Anyone can open a session, and only the session's artist (`msg.sender` at `openSession`) can change
+it. The only privileged key is the one that owns the proxy and can upgrade it.
+
+**Flow.** Session ids run from 1 to `sessionCount`.
+1. `openSession()` returns a new session id.
+2. `submitCheckpoint(sessionId, checkpointHash, prevHead, round, signature)` appends a checkpoint and returns the
+   new head, `keccak256(abi.encode(prevHead, checkpointHash, round))`. The first `prevHead` is zero.
+3. `finalizeSession(sessionId, finalWorkPHash, merkleRoot)` closes a session that has at least one checkpoint. It
+   stores the final work's perceptual hash and the Merkle root of the session's off-chain data.
+4. `withdrawSession(sessionId)` lets the artist mark an open or finalized session as withdrawn. The record stays.
+
+`verifyWork(sessionId)` returns the whole record, and the events (`SessionOpened`, `CheckpointSubmitted`,
+`SessionFinalized`, `SessionWithdrawn`) carry everything needed to rebuild a session's chain.
+
+**Checkpoint rules.**
+- `prevHead` must equal the session's `chainHead`, so checkpoints can't be reordered, swapped or dropped.
+- `round` must be later than the session's previous checkpoint and at most `MAX_ROUND_AGE` (20 rounds, 60 s) behind
+  the latest round drand has published (`DrandOracle.currentRound()`). The checkpoint therefore landed on-chain soon
+  after that round.
+- `signature` is drand's signature for `round`, fetched from drand's API (`/public/<round>`, any evmnet relay). The
+  contract passes it to `DrandOracle.verifyRound`, which checks it on-chain and stores the round. That costs about
+  200k gas the first time a round is used; later uses of the round skip the check, and `signature` can be empty.
+  Anyone can re-check the signatures from DrandOracle's `RoundVerified` events.
+- The contract can't see what was hashed. For the checkpoint to provably not exist before `round`, the client must
+  include the round's randomness (`sha256(signature)`) in the data it hashes into `checkpointHash`.

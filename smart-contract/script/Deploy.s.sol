@@ -8,6 +8,7 @@ import {Upgradeable} from "../src/Upgradeable.sol";
 import {Proxy} from "../src/Proxy.sol";
 import {Counter} from "../src/Counter.sol";
 import {DrandOracle} from "../src/DrandOracle.sol";
+import {ProofOfProcess} from "../src/ProofOfProcess.sol";
 
 contract DeployScript is Script {
     bytes32 internal constant ADMIN_SLOT = 0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103;
@@ -25,7 +26,10 @@ contract DeployScript is Script {
 
         // Contracts start here
         deploy("Counter", type(Counter).creationCode);
-        deploy("DrandOracle", type(DrandOracle).creationCode);
+        address drand = deploy("DrandOracle", type(DrandOracle).creationCode);
+
+        step(abi.encodeCall(ProofOfProcess.initialize, (DrandOracle(drand)))); // 1
+        deploy("ProofOfProcess", type(ProofOfProcess).creationCode);
         // Contracts end here
 
         vm.stopBroadcast();
