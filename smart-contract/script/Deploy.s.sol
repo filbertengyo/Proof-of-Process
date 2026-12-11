@@ -7,8 +7,8 @@ import {ITransparentUpgradeableProxy} from "@openzeppelin/contracts/proxy/transp
 import {Upgradeable} from "../src/Upgradeable.sol";
 import {Proxy} from "../src/Proxy.sol";
 import {Counter} from "../src/Counter.sol";
+import {DrandOracle} from "../src/DrandOracle.sol";
 
-/// Deploys every contract behind a persistent proxy.
 contract DeployScript is Script {
     bytes32 internal constant ADMIN_SLOT = 0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103;
 
@@ -25,6 +25,7 @@ contract DeployScript is Script {
 
         // Contracts start here
         deploy("Counter", type(Counter).creationCode);
+        deploy("DrandOracle", type(DrandOracle).creationCode);
         // Contracts end here
 
         vm.stopBroadcast();
@@ -37,10 +38,8 @@ contract DeployScript is Script {
         steps.push(call);
     }
 
-    /// Deploys a new implementation of `name` from `initCode` and returns the
-    /// proxy that serves it: the existing proxy, upgraded, or a new one. The
-    /// steps queued with step() that the proxy hasn't had yet are run in the
-    /// same transaction.
+    /// Deploys a new implementation of `name` and returns its proxy (the existing one, upgraded, or a new one),
+    /// running the queued steps the proxy hasn't had yet in the same transaction.
     function deploy(string memory name, bytes memory initCode) internal returns (address proxy) {
         address impl;
         assembly {
@@ -77,9 +76,7 @@ contract DeployScript is Script {
         output = vm.serializeAddress("deployments", key, proxy);
     }
 
-    /// Transforms a deployed contract's name into env key format: CONTRACT_
-    /// followed by the name in upper snake case, e.g. ProofRegistry becomes
-    /// CONTRACT_PROOF_REGISTRY and ERC20Token becomes CONTRACT_ERC20_TOKEN.
+    /// CONTRACT_ followed by `name` in upper snake case, e.g. CONTRACT_ERC20_TOKEN.
     function envKey(string memory name) internal pure returns (string memory) {
         bytes memory s = bytes(name);
         bytes memory out = new bytes(s.length * 2);

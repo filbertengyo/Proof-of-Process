@@ -43,6 +43,11 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     env_file: .env
+    environment:
+      - ORACLE_RPC_URL=http://chain:8545
+      - ORACLE_PRIVATE_KEY
+      - ORACLE_START_BLOCK
+      - DRAND_URL
     depends_on:
       - chain
 

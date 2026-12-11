@@ -8,7 +8,7 @@ import {Address} from "@openzeppelin/contracts/utils/Address.sol";
 /// Base for every contract deployed behind a Proxy by script/Deploy.s.sol.
 abstract contract Upgradeable is Initializable {
     constructor() {
-        /// Stop anyone from running the steps on the implementation itself.
+        // Stop anyone from running the steps on the implementation itself.
         _disableInitializers();
     }
 

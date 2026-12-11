@@ -13,12 +13,13 @@
 All configuration lives in one `.env` file in the repo root. `make up` creates it from
 [`.env.example`](.env.example) on first run; edit `.env`, not the example. It is git-ignored.
 
-| Variable(s)                 | Used by                | Notes                                                        |
-|-----------------------------|------------------------|--------------------------------------------------------------|
-| `CHAIN_URL`, `BACKEND_URL`  | frontend               | Opened by the user's browser, so must be reachable from it   |
-| `POSTGRES_*`                | backenddb              |                                                              |
-| `RPC_URL`, `PRIVATE_KEY`    | contract deployment    | Optional; default to the local dev chain and its account     |
-| `CONTRACT_<NAME>`           | frontend, oracle-drand | Proxy addresses, written by `make up`; don't edit            |
+| Variable(s)                                             | Used by                | Notes                                                              |
+|---------------------------------------------------------|------------------------|--------------------------------------------------------------------|
+| `CHAIN_URL`, `BACKEND_URL`                              | frontend               | Opened by the user's browser, so must be reachable from it         |
+| `POSTGRES_*`                                            | backenddb              |                                                                    |
+| `RPC_URL`, `PRIVATE_KEY`                                | contract deployment    | Optional; default to the local dev chain and its account           |
+| `CONTRACT_<NAME>`                                       | frontend, oracle-drand | Proxy addresses, written by `make up`; don't edit                  |
+| `ORACLE_PRIVATE_KEY`, `ORACLE_START_BLOCK`, `DRAND_URL` | oracle-drand           | Optional; see [oracle/drand](oracle/drand/README.md#configuration) |
 
 In `compose.yaml`, each service that reads its own environment loads `.env` with `env_file`. That is how it gets the
 `CONTRACT_*` variables, which change with every new contract. Every other variable a service uses is also listed under
