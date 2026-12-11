@@ -119,13 +119,20 @@ on-chain; the snapshots and stroke logs stay off-chain, and the hashes show whet
 proves the integrity, order and timing of what was recorded. It doesn't prove a human made the work: that judgment is
 made off-chain.
 
-It has no admin. Anyone can open a session, and only the session's artist (`msg.sender` at `openSession`) can change
-it. The only privileged key is the one that owns the proxy and can upgrade it.
+It has no admin. Anyone can open a session. Each session has two keys:
+- the **artist** (`msg.sender` at `openSession`), who finalizes or withdraws it;
+- the **session key**, named by the artist at `openSession`, which alone submits its checkpoints. It's meant to be a
+  key the client generates for the session, so checkpoints can be sent while the artist draws without the artist's own
+  key (or a wallet confirmation for each one). It may be the artist's address.
+
+The only privileged key is the one that owns the proxy and can upgrade it.
 
 **Flow.** Session ids run from 1 to `sessionCount`.
-1. `openSession()` returns a new session id.
-2. `submitCheckpoint(sessionId, checkpointHash, prevHead, round, signature)` appends a checkpoint and returns the
-   new head, `keccak256(abi.encode(prevHead, checkpointHash, round))`. The first `prevHead` is zero.
+1. `openSession(sessionKey)` returns a new session id. It is `payable`: any ETH sent goes straight to `sessionKey`
+   to pay for the checkpoints' gas, so one artist transaction both opens and funds the session.
+2. `submitCheckpoint(sessionId, checkpointHash, prevHead, round, signature)`, sent by the session key, appends a
+   checkpoint and returns the new head, `keccak256(abi.encode(prevHead, checkpointHash, round))`. The first
+   `prevHead` is zero.
 3. `finalizeSession(sessionId, finalWorkPHash, merkleRoot)` closes a session that has at least one checkpoint. It
    stores the final work's perceptual hash and the Merkle root of the session's off-chain data.
 4. `withdrawSession(sessionId)` lets the artist mark an open or finalized session as withdrawn. The record stays.

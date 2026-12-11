@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.13;
 
+import {Address} from "@openzeppelin/contracts/utils/Address.sol";
 import {DrandOracle} from "./DrandOracle.sol";
 import {Upgradeable} from "./Upgradeable.sol";
 
 /// Records the process behind a digital artwork as a chain of checkpoint hashes, each time-bounded by a drand round
 /// whose signature is verified on-chain; see smart-contract/README.md.
 ///
-/// The contract has no admin: anyone can open sessions, and only a session's artist can change it. It guarantees the
+/// The contract has no admin: anyone can open sessions. A session's artist names a session key when opening it; only
+/// that key can submit checkpoints, and only the artist can finalize or withdraw the session. It guarantees the
 /// integrity, order and time bounds of what was recorded, not that a human made the work.
 contract ProofOfProcess is Upgradeable {
     enum SessionStatus {
@@ -29,6 +31,8 @@ contract ProofOfProcess is Upgradeable {
         bytes32 chainHead;
         bytes32 finalWorkPHash;
         bytes32 merkleRoot;
+        /// The only address that can submit checkpoints. Last, so records stored before it was added keep their layout.
+        address sessionKey;
     }
 
     /// How many rounds (3 s each) a checkpoint's round may lag behind the latest one drand has published.
@@ -39,7 +43,7 @@ contract ProofOfProcess is Upgradeable {
     uint256 public sessionCount;
     mapping(uint256 => Session) internal _sessions;
 
-    event SessionOpened(uint256 indexed sessionId, address indexed artist);
+    event SessionOpened(uint256 indexed sessionId, address indexed artist, address indexed sessionKey);
     event CheckpointSubmitted(
         uint256 indexed sessionId, uint64 index, bytes32 checkpointHash, uint64 round, bytes32 chainHead
     );
@@ -49,6 +53,7 @@ contract ProofOfProcess is Upgradeable {
     error ZeroAddress();
     error UnknownSession(uint256 sessionId);
     error NotSessionArtist(uint256 sessionId);
+    error NotSessionKey(uint256 sessionId);
     error WrongStatus(uint256 sessionId, SessionStatus status);
     error EmptyHash();
     error ChainHeadMismatch(bytes32 expected, bytes32 given);
@@ -62,20 +67,28 @@ contract ProofOfProcess is Upgradeable {
         drand = drand_;
     }
 
-    function openSession() external returns (uint256 sessionId) {
+    /// Opens a session with the caller as its artist. `sessionKey` is the address that will submit its checkpoints,
+    /// typically a key the client generates for this session so the artist's own key isn't needed while drawing. It
+    /// may be the artist. Any ETH sent is forwarded to `sessionKey` to pay for the checkpoints' gas.
+    function openSession(address sessionKey) external payable returns (uint256 sessionId) {
+        if (sessionKey == address(0)) revert ZeroAddress();
         sessionId = ++sessionCount;
         Session storage s = _sessions[sessionId];
         s.artist = msg.sender;
+        s.sessionKey = sessionKey;
         s.status = SessionStatus.Open;
         s.startedAt = _now();
-        emit SessionOpened(sessionId, msg.sender);
+        emit SessionOpened(sessionId, msg.sender, sessionKey);
+        // Only the caller's own ETH, to the address the caller chose.
+        // forge-lint: disable-next-line(arbitrary-send-eth)
+        if (msg.value > 0) Address.sendValue(payable(sessionKey), msg.value);
     }
 
-    /// Appends a checkpoint to an open session. `prevHead` must be the session's current chainHead, so checkpoints
-    /// can't be reordered or dropped. `round` must be later than the session's last checkpoint and at most
-    /// MAX_ROUND_AGE rounds old; `signature` is drand's signature of it, verified by the DrandOracle (ignored if the
-    /// round was verified before). To show the checkpoint wasn't made before the round, put the round's randomness in
-    /// the data hashed into `checkpointHash`.
+    /// Appends a checkpoint to an open session; only the session's key can call it. `prevHead` must be the session's
+    /// current chainHead, so checkpoints can't be reordered or dropped. `round` must be later than the session's last
+    /// checkpoint and at most MAX_ROUND_AGE rounds old; `signature` is drand's signature of it, verified by the
+    /// DrandOracle (ignored if the round was verified before). To show the checkpoint wasn't made before the round,
+    /// put the round's randomness in the data hashed into `checkpointHash`.
     function submitCheckpoint(
         uint256 sessionId,
         bytes32 checkpointHash,
@@ -83,7 +96,9 @@ contract ProofOfProcess is Upgradeable {
         uint64 round,
         bytes calldata signature
     ) external returns (bytes32 newHead) {
-        Session storage s = _artistSession(sessionId, SessionStatus.Open);
+        Session storage s = _session(sessionId);
+        if (s.sessionKey != msg.sender) revert NotSessionKey(sessionId);
+        if (s.status != SessionStatus.Open) revert WrongStatus(sessionId, s.status);
         if (checkpointHash == 0) revert EmptyHash();
         if (prevHead != s.chainHead) revert ChainHeadMismatch(s.chainHead, prevHead);
         if (round <= s.lastRound) revert StaleRound(round, s.lastRound);

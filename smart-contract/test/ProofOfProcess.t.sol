@@ -23,6 +23,7 @@ contract ProofOfProcessTest is Test {
     DrandOracle drand;
     ProofOfProcess pop;
     address artist = makeAddr("artist");
+    address sessionKey = makeAddr("sessionKey");
     address stranger = makeAddr("stranger");
 
     function setUp() public {
@@ -39,11 +40,11 @@ contract ProofOfProcessTest is Test {
 
     function open() internal returns (uint256 id) {
         vm.prank(artist);
-        id = pop.openSession();
+        id = pop.openSession(sessionKey);
     }
 
     function submit(uint256 id, bytes32 cp, bytes32 prev, uint64 round, bytes memory sig) internal returns (bytes32) {
-        vm.prank(artist);
+        vm.prank(sessionKey);
         return pop.submitCheckpoint(id, cp, prev, round, sig);
     }
 
@@ -75,19 +76,55 @@ contract ProofOfProcessTest is Test {
 
     function test_OpenSession() public {
         vm.expectEmit(address(pop));
-        emit ProofOfProcess.SessionOpened(1, artist);
+        emit ProofOfProcess.SessionOpened(1, artist, sessionKey);
         uint256 id = open();
 
         assertEq(id, 1);
         assertEq(pop.sessionCount(), 1);
         ProofOfProcess.Session memory s = pop.verifyWork(id);
         assertEq(s.artist, artist);
+        assertEq(s.sessionKey, sessionKey);
         assertEq(uint8(s.status), uint8(ProofOfProcess.SessionStatus.Open));
         assertEq(s.startedAt, block.timestamp);
         assertEq(s.chainHead, bytes32(0));
 
         vm.prank(stranger);
-        assertEq(pop.openSession(), 2);
+        assertEq(pop.openSession(stranger), 2);
+    }
+
+    function test_OpenSession_RejectsZeroKey() public {
+        vm.prank(artist);
+        vm.expectRevert(ProofOfProcess.ZeroAddress.selector);
+        pop.openSession(address(0));
+    }
+
+    function test_OpenSession_ForwardsFundsToSessionKey() public {
+        vm.deal(artist, 1 ether);
+        vm.prank(artist);
+        pop.openSession{value: 0.3 ether}(sessionKey);
+
+        assertEq(sessionKey.balance, 0.3 ether);
+        assertEq(artist.balance, 0.7 ether);
+        assertEq(address(pop).balance, 0);
+    }
+
+    function test_OpenSession_RevertsIfKeyRefusesFunds() public {
+        // This test contract has no receive function, so it refuses ETH.
+        vm.deal(artist, 1 ether);
+        vm.prank(artist);
+        vm.expectRevert();
+        pop.openSession{value: 0.3 ether}(address(this));
+
+        assertEq(pop.sessionCount(), 0);
+        assertEq(artist.balance, 1 ether);
+    }
+
+    function test_OpenSession_ArtistCanBeSessionKey() public {
+        vm.prank(artist);
+        uint256 id = pop.openSession(artist);
+        vm.prank(artist);
+        pop.submitCheckpoint(id, CP1, 0, ROUND_A, SIG_A);
+        assertEq(pop.verifyWork(id).checkpointCount, 1);
     }
 
     function test_Submit_ChainsHeads() public {
@@ -167,10 +204,28 @@ contract ProofOfProcessTest is Test {
         submit(id, 0, 0, ROUND_A, SIG_A);
     }
 
-    function test_Submit_RejectsOtherArtist() public {
+    function test_Submit_RejectsOtherSender() public {
         uint256 id = open();
         vm.prank(stranger);
-        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.NotSessionArtist.selector, id));
+        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.NotSessionKey.selector, id));
+        pop.submitCheckpoint(id, CP1, 0, ROUND_A, SIG_A);
+    }
+
+    function test_Submit_RejectsArtist() public {
+        // The artist named another key, so only that key can submit.
+        uint256 id = open();
+        vm.prank(artist);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.NotSessionKey.selector, id));
+        pop.submitCheckpoint(id, CP1, 0, ROUND_A, SIG_A);
+    }
+
+    function test_Submit_RejectsAnotherSessionsKey() public {
+        uint256 id = open();
+        address otherKey = makeAddr("otherKey");
+        vm.prank(artist);
+        pop.openSession(otherKey);
+        vm.prank(otherKey);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.NotSessionKey.selector, id));
         pop.submitCheckpoint(id, CP1, 0, ROUND_A, SIG_A);
     }
 
@@ -239,6 +294,13 @@ contract ProofOfProcessTest is Test {
         pop.finalizeSession(id, PHASH, ROOT);
     }
 
+    function test_Finalize_RejectsSessionKey() public {
+        (uint256 id,) = twoCheckpoints();
+        vm.prank(sessionKey);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.NotSessionArtist.selector, id));
+        pop.finalizeSession(id, PHASH, ROOT);
+    }
+
     function test_Withdraw_OpenAndFinalized() public {
         uint256 openId = open();
         (uint256 finalId,) = twoCheckpoints();
@@ -269,6 +331,13 @@ contract ProofOfProcessTest is Test {
     function test_Withdraw_RejectsOtherArtist() public {
         uint256 id = open();
         vm.prank(stranger);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.NotSessionArtist.selector, id));
+        pop.withdrawSession(id);
+    }
+
+    function test_Withdraw_RejectsSessionKey() public {
+        uint256 id = open();
+        vm.prank(sessionKey);
         vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.NotSessionArtist.selector, id));
         pop.withdrawSession(id);
     }
