@@ -1,5 +1,5 @@
 #   make            lint + test + build everything
-#   make lint       lint all components     (lint-backend, lint-oracle, ...)
+#   make lint       lint all components     (lint-backend, lint-oracle/drand, ...)
 #   make test       test all components     (test-backend, ...)
 #   make build      build all components    (build-backend, ...)
 #   make fmt        auto-format all components
@@ -11,7 +11,7 @@
 #   make docker     build Docker images via docker compose
 #   make clean      remove build outputs
 
-GO_COMPONENTS := backend oracle
+GO_COMPONENTS := backend oracle/drand
 COMPONENTS    := $(GO_COMPONENTS) frontend smart-contract
 DIST          := dist
 
@@ -34,7 +34,7 @@ test:  $(addprefix test-,$(COMPONENTS))
 build: $(addprefix build-,$(COMPONENTS))
 fmt:   $(addprefix fmt-,$(COMPONENTS))
 
-# ---- Go (backend, oracle) ---------------------------------------------------
+# ---- Go (backend, oracles) --------------------------------------------------
 
 $(addprefix lint-,$(GO_COMPONENTS)): lint-%:
 	@unformatted="$$(cd $* && gofmt -l .)"; \
@@ -47,7 +47,7 @@ $(addprefix test-,$(GO_COMPONENTS)): test-%:
 	cd $* && go test -race ./...
 
 $(addprefix build-,$(GO_COMPONENTS)): build-%:
-	cd $* && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ../$(DIST)/$* .
+	cd $* && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o $(CURDIR)/$(DIST)/$* .
 
 $(addprefix fmt-,$(GO_COMPONENTS)): fmt-%:
 	cd $* && gofmt -w .

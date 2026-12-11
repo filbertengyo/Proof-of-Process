@@ -37,9 +37,9 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql
 
-  oracle:
+  oracle-drand:
     build:
-      context: oracle
+      context: oracle/drand
       dockerfile: Dockerfile
     restart: unless-stopped
     env_file: .env

@@ -22,7 +22,7 @@ jobs:
       matrix:
         include:
           - { component: backend, kind: go }
-          - { component: oracle, kind: go }
+          - { component: oracle/drand, kind: go }
           - { component: frontend, kind: node }
           - { component: smart-contract, kind: foundry }
     defaults:
@@ -80,7 +80,7 @@ jobs:
       matrix:
         include:
           - { component: backend, kind: go }
-          - { component: oracle, kind: go }
+          - { component: oracle/drand, kind: go }
           - { component: frontend, kind: node }
           - { component: smart-contract, kind: foundry }
     defaults:
@@ -131,7 +131,7 @@ jobs:
       matrix:
         include:
           - { component: backend, kind: docker }
-          - { component: oracle, kind: docker }
+          - { component: oracle/drand, kind: docker }
           - { component: frontend, kind: docker }
           - { component: smart-contract, kind: foundry }
     defaults:
