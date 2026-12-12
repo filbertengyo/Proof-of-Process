@@ -1,5 +1,155 @@
 # Proof of Process
 
+Proof of Process records how a digital artwork was made. While the artist draws, the Canvas app captures the process
+(strokes, timing, pressure, undo/redo, layers) and cuts it into checkpoints. Each checkpoint's hash is chained to the
+previous one on-chain, so the recorded process can't later be reordered, edited or shortened without it showing.
+
+## Design
+
+### What it does and doesn't claim
+The system makes forging a creation process costly and leaves a record that is **tamper-evident and auditable**. The
+chain guarantees the **integrity and order** of the checkpoints, and the block each one landed in shows when it was
+committed. It does **not** prove that a human made the work, and it is not an AI detector: judging the recorded
+process (does it look like real drawing, or like tracing?) is done off-chain by verifier oracles. Their verdicts are
+recorded on-chain next to the session, but the contract never acts on them (see [Verdicts](#verdicts)).
+
+A record means "this address committed this process at these times", not "this person made it". The system has no
+notion of artist identity.
+
+### Components
+
+```mermaid
+flowchart TB
+    C["Canvas app<br/>(artist key + session key)"]
+    V["Dashboard<br/>(verifier client)"]
+    O["Verifier oracles"]
+    IPFS["IPFS<br/>(snapshots + stroke logs)"]
+    P["ProofOfProcess<br/>(chain)"]
+
+    C -->|"openSession / finalizeSession / withdrawSession (artist key)"| P
+    C -->|"submitCheckpoint (session key)"| P
+    C -->|"upload raw process data"| IPFS
+    P -->|"SessionFinalized"| O
+    O -->|"fetch files, check against hashes"| IPFS
+    O -->|"submitVerdict (verdict, reason)"| P
+    V -->|"verifyWork, verdictsOf, eth_getLogs"| P
+    V -->|"fetch files, check against hashes"| IPFS
+```
+
+| Component                                                                    | Role                                                                                                   |
+|------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|
+| [Canvas app](frontend/README.md)                                             | Drawing app: captures the process, hashes checkpoints, sends the session's transactions                |
+| [`ProofOfProcess`](smart-contract/README.md#proof-of-process-proofofprocess) | Stores each session's checkpoint chain, final perceptual hash, Merkle root and verifiers' verdicts     |
+| IPFS (planned)                                                               | Holds the raw snapshots and stroke logs; their hashes are on-chain                                     |
+| Verifier oracle (planned)                                                    | Off-chain service that judges a finalized session and submits a verdict and a reason to the contract   |
+| Dashboard (planned)                                                          | Verifier client, separate from the Canvas: shows the record, the verdicts and their reasons            |
+
+Everything a verifier needs ("is this work recorded, by which address, what was the process?") comes from the chain
+and from files checked against it, so no server has to be trusted.
+
+The proof of concept runs on a private chain (a single geth `--dev` node). A real deployment would run directly on a
+public chain.
+
+> [!NOTE]
+> The code doesn't match this design yet. `ProofOfProcess` still checks a drand beacon round on every checkpoint
+> (the `round` and `signature` parameters of `submitCheckpoint`, through `DrandOracle`), and the stack still runs the
+> [drand oracle service](oracle/drand/README.md). All of these are to be removed.
+
+### On-chain vs off-chain
+Only commitments go on-chain: checkpoint hashes, the chain head, the final work's perceptual hash and the Merkle root
+of the session's data. The raw snapshots and stroke logs stay off-chain and must be kept: if they are lost, their
+hashes prove nothing.
+
+Two kinds of hash are used side by side:
+- **cryptographic hashes** (keccak/SHA-256) for exact integrity: one changed byte changes the hash;
+- a **perceptual hash** (pHash) of the final work, to find the same image after resizing or re-encoding.
+
+### A session
+1. **Open.** The Canvas generates a fresh **session key** and keeps it in the browser (IndexedDB). The artist calls
+   `openSession(sessionKey)` with their own key, sending ETH along; the contract forwards it to the session key to pay
+   for checkpoint gas. One artist transaction opens and funds the session. The session key can be topped up later
+   with a plain ETH transfer.
+2. **Checkpoint.** While the artist draws, the Canvas signs with the session key (no wallet prompt) and calls
+   `submitCheckpoint(sessionId, checkpointHash, prevHead)`. The contract requires `prevHead` to equal the session's
+   current head, so checkpoints can't be reordered, swapped or dropped, and sets the new head to
+   `keccak256(abi.encode(prevHead, checkpointHash))`.
+3. **Finish.** The artist calls `finalizeSession(sessionId, finalWorkPHash, merkleRoot)`. At least one checkpoint is
+   required. The Canvas then returns the session key's remaining ETH to the artist.
+4. **Verify.** Verifier oracles pick up `SessionFinalized`, check the session and each submit a verdict and a reason
+   (see [Verdicts](#verdicts)).
+5. **Withdraw.** At any time the artist can `withdrawSession`, marking an open or finalized session as withdrawn. The
+   record and its verdicts stay readable.
+
+### Verdicts
+A verifier oracle is an off-chain service that judges a finalized session. How it judges is up to whoever implements
+and runs it; the contract only defines how verdicts are submitted and read.
+
+The example verifier oracle in this repo (planned) does the behavioral analysis of the recorded process. It reads the
+record from the chain, fetches the raw files from IPFS, checks them against the on-chain commitments (each
+`checkpointHash`, the chain head, the Merkle root and the final work's perceptual hash) so that it analyses the data
+that was actually committed, and then analyses the process: stroke timing, pressure, speed and curvature, undo/redo,
+layer order, signs of tracing or replay.
+
+A verifier then calls `submitVerdict(sessionId, verdict, reason)`, where `verdict` is `Pass`, `Fail` or `Inconclusive` and
+`reason` is a short explanation (e.g. "checkpoint 4 doesn't match its hash", "raw files unavailable", "stroke dynamics
+consistent with hand drawing").
+
+The contract only **aggregates**:
+- it keeps one verdict per verifier and session, with its reason, verifier address and time; a verifier may replace
+  its own verdict (e.g. once missing files become available), and `VerdictSubmitted` events keep every earlier one;
+- it counts the current verdicts per kind;
+- it accepts verdicts only for finalized sessions.
+
+It never decides anything from them: verdicts don't change a session's status, block any action or feed into any other
+check. `verdictsOf(sessionId)` returns every verdict with its reason, and the Dashboard shows them alongside the record.
+
+Anyone can run a verifier oracle; the contract has no list of approved verifiers. The counts are therefore only a
+summary, since one party can submit from many addresses. The Dashboard shows which address gave each verdict and lets
+the user choose which verifiers to trust.
+
+### Timing
+A checkpoint's block shows that it existed by that block's time. Nothing shows how long before that it was made: a
+client could prepare a whole session in advance and submit it checkpoint by checkpoint. That a checkpoint was drawn
+shortly before it was committed rests on the Canvas capturing honestly, like the rest of the process.
+
+### Keys
+- **Artist key**: the on-chain identity, used only to open, finish and withdraw a session. For now the artist pastes a
+  private key into the Canvas, which uses it for one transaction and discards it; it is never stored. All signing goes
+  through one signer module so that MetaMask can replace this without touching the rest of the app.
+- **Session key**: one per session, generated and stored by the Canvas. It can only submit checkpoints to its own
+  session: it can't finalize or withdraw, and it can't touch other sessions.
+
+The contract has no admin or other runtime role. Anyone can open a session; only its artist and session key can change
+it.
+
+### Trust model
+| Party                       | Trusted for                                     | If it misbehaves                                                                                        |
+|-----------------------------|-------------------------------------------------|---------------------------------------------------------------------------------------------------------|
+| Canvas / artist's device    | Honest capture of the process and its timing    | Can record a fake or pre-made process; the chain only guarantees the record wasn't changed afterwards   |
+| Session key                 | Its session's checkpoints                       | If leaked (XSS, malware), can corrupt that session's chain and lose its ETH; can't finalize or withdraw |
+| Artist key (pasted for now) | The artist's sessions                           | While pasted into the page, anything running there can steal it; MetaMask will remove that exposure     |
+| Chain                       | Ordering, timestamps and keeping history        | On the proof of concept's single node, the operator controls all three; a public chain removes this    |
+| Proxy owner (deployer)      | Contract code                                   | Can upgrade the contracts to any code; "no admin" means no runtime role, not no point of trust          |
+| IPFS pinning                | Keeping files available                         | Can lose files but not alter them unnoticed                                                             |
+| Verifier oracle             | Its own verdicts, only by those who trust it    | Can give wrong or dishonest verdicts; can't change the record or other verifiers' verdicts              |
+
+### Limitations
+- Someone can trace another artist's work in the Canvas and produce a fully valid record. The checkpoints show the
+  process, and a verifier may judge that it looks like tracing, but the system doesn't decide.
+- The chain bounds when checkpoints were committed, not when they were drawn (see [Timing](#timing)).
+- If the browser loses the session key (site data cleared, private window, eviction, another device), that session
+  can't take more checkpoints: the artist can only withdraw it and start a new one, and the key's remaining ETH is
+  lost.
+
+### Not settled yet
+- The canonical encoding of a checkpoint (snapshot + stroke log → `checkpointHash`).
+- How IPFS files are pinned, and whether the CID is stored separately or derived from the on-chain hash.
+- Indexing final works by perceptual hash (as events) so similar works can be found from the chain alone.
+- The example verifier's analysis method: which behavioral signals it uses and when they add up to `Pass` or `Fail`.
+- The format of `reason` (free text, or a code plus a link to a full report on IPFS).
+- How the Dashboard's list of trusted verifiers is chosen.
+- Out of scope: artist identity, and paying verifier oracles.
+
 ## Prerequisites
 - Docker and Docker Compose
 - Node and NPM
