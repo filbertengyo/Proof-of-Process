@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { nextLayerId, PaintDocument } from "./document.ts";
 import {
-	type Action,
-	LOG_VERSION,
-	type Point,
-	type ProcessLog,
-	type StrokeAction,
-} from "./log.ts";
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+import type { StoredSession } from "#/session/session.ts";
+import { nextLayerId, type PaintDocument } from "./document.ts";
+import { downloadImage, downloadLog } from "./export.ts";
+import type { Action, Point, ProcessLog, StrokeAction } from "./log.ts";
 
+/** Canvas size of new sessions. A resumed session keeps the size recorded in its log. */
 export const CANVAS_WIDTH = 640;
 export const CANVAS_HEIGHT = 480;
 
@@ -20,7 +23,7 @@ const TOOLS: { tool: Tool; label: string }[] = [
 ];
 
 interface Session {
-	/** `performance.now()` when the session started; action times are relative to it. */
+	/** The `performance.now()` value that action time 0 corresponds to. */
 	origin: number;
 	log: ProcessLog;
 	doc: PaintDocument;
@@ -34,32 +37,21 @@ interface LiveStroke {
 	action: StrokeAction;
 }
 
-function newSession(): Session {
-	const origin = performance.now();
-	const log: ProcessLog = {
-		header: {
-			version: LOG_VERSION,
-			width: CANVAS_WIDTH,
-			height: CANVAS_HEIGHT,
-		},
-		actions: [],
-	};
-	const doc = new PaintDocument(log.header);
-	const session = { origin, log, doc };
-	record(session, { type: "addLayer", t: 0, layer: 1, index: 0 });
-	record(session, { type: "selectLayer", t: 0, layer: 1 });
-	return session;
-}
-
 function record(session: Session, action: Action): void {
 	session.doc.apply(action);
 	session.log.actions.push(action);
 }
 
-function toPoint(ev: PointerEvent, rect: DOMRect, start: number): Point {
+function toPoint(
+	ev: PointerEvent,
+	rect: DOMRect,
+	start: number,
+	width: number,
+	height: number,
+): Point {
 	return {
-		x: Math.floor(((ev.clientX - rect.left) * CANVAS_WIDTH) / rect.width),
-		y: Math.floor(((ev.clientY - rect.top) * CANVAS_HEIGHT) / rect.height),
+		x: Math.floor(((ev.clientX - rect.left) * width) / rect.width),
+		y: Math.floor(((ev.clientY - rect.top) * height) / rect.height),
 		t: Math.round(ev.timeStamp - start),
 		pressure: clampInt(ev.pressure * 1023, 0, 1023),
 		tiltX: clampInt(ev.tiltX ?? 0, -90, 90),
@@ -77,10 +69,39 @@ function hexToColor(hex: string): number {
 	return Number.parseInt(hex.slice(1), 16);
 }
 
-export function PaintCanvas() {
+export interface PaintCanvasProps {
+	stored: StoredSession;
+	/** `stored.log` already replayed. */
+	doc: PaintDocument;
+	/** The `performance.now()` value that action time 0 corresponds to. */
+	origin: number;
+	/** Called after every change to the log, including each recorded point. */
+	onChange: () => void;
+	/**
+	 * Stops the drawing changing while set, as while the session is being finished: a stroke in progress is ended and
+	 * every control that would record an action is disabled. Exports still work.
+	 */
+	locked?: boolean;
+	/** Shown in the status bar, such as whether the session is saved. */
+	status: ReactNode;
+	/** Extra controls at the start of the header's button row. */
+	headerActions?: ReactNode;
+}
+
+export function PaintCanvas({
+	stored,
+	doc,
+	origin,
+	onChange,
+	locked = false,
+	status,
+	headerActions,
+}: PaintCanvasProps) {
 	const sessionRef = useRef<Session | null>(null);
-	if (!sessionRef.current) sessionRef.current = newSession();
+	if (!sessionRef.current)
+		sessionRef.current = { origin, log: stored.log, doc };
 	const session = sessionRef.current;
+	const { width, height } = session.log.header;
 
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const strokeRef = useRef<LiveStroke | null>(null);
@@ -91,7 +112,10 @@ export function PaintCanvas() {
 	const [size, setSize] = useState(6);
 	// Bumped after every action, so the layer panel and counters re-render from the document.
 	const [, setRevision] = useState(0);
-	const changed = () => setRevision((r) => r + 1);
+	const changed = () => {
+		setRevision((r) => r + 1);
+		onChange();
+	};
 
 	const redraw = useCallback(() => {
 		if (frameRef.current) return;
@@ -99,11 +123,11 @@ export function PaintCanvas() {
 			frameRef.current = 0;
 			const ctx = canvasRef.current?.getContext("2d");
 			if (!ctx) return;
-			const image = ctx.createImageData(CANVAS_WIDTH, CANVAS_HEIGHT);
+			const image = ctx.createImageData(width, height);
 			session.doc.composite(image.data);
 			ctx.putImageData(image, 0, 0);
 		});
-	}, [session]);
+	}, [session, width, height]);
 
 	useEffect(() => {
 		redraw();
@@ -118,7 +142,7 @@ export function PaintCanvas() {
 	const now = () => Math.round(performance.now() - session.origin);
 
 	const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-		if (e.button !== 0 || strokeRef.current) return;
+		if (locked || e.button !== 0 || strokeRef.current) return;
 		const layer = session.doc.activeLayer;
 		if (!layer) return;
 		const ev = e.nativeEvent;
@@ -126,9 +150,8 @@ export function PaintCanvas() {
 		const t = Math.round(ev.timeStamp - session.origin);
 
 		if (tool === "fill") {
-			const p = toPoint(ev, rect, ev.timeStamp);
-			if (p.x < 0 || p.y < 0 || p.x >= CANVAS_WIDTH || p.y >= CANVAS_HEIGHT)
-				return;
+			const p = toPoint(ev, rect, ev.timeStamp, width, height);
+			if (p.x < 0 || p.y < 0 || p.x >= width || p.y >= height) return;
 			act({ type: "fill", t, layer, x: p.x, y: p.y, color: hexToColor(color) });
 			return;
 		}
@@ -153,7 +176,7 @@ export function PaintCanvas() {
 		};
 		session.doc.beginStroke(action);
 		session.log.actions.push(action);
-		addPoint(toPoint(ev, rect, ev.timeStamp));
+		addPoint(toPoint(ev, rect, ev.timeStamp, width, height));
 		changed();
 	};
 
@@ -163,6 +186,7 @@ export function PaintCanvas() {
 		s.action.points.push(p);
 		session.doc.strokeTo(p);
 		redraw();
+		onChange();
 	};
 
 	const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -171,7 +195,7 @@ export function PaintCanvas() {
 		// The browser merges the samples between frames into one event; take every one of them.
 		const coalesced = e.nativeEvent.getCoalescedEvents?.() ?? [];
 		for (const ev of coalesced.length > 0 ? coalesced : [e.nativeEvent]) {
-			addPoint(toPoint(ev, s.rect, s.start));
+			addPoint(toPoint(ev, s.rect, s.start, width, height));
 		}
 	};
 
@@ -183,10 +207,20 @@ export function PaintCanvas() {
 		changed();
 	};
 
+	// Locking mid-stroke ends the stroke where it is, as if the pointer had been lifted.
+	useEffect(() => {
+		if (!locked || !strokeRef.current) return;
+		strokeRef.current = null;
+		session.doc.endStroke();
+		setRevision((r) => r + 1);
+		onChange();
+	}, [locked, session, onChange]);
+
 	const layers = [...session.doc.layers].reverse(); // top first, as paint programs list them
 	const active = session.doc.activeLayer;
 	const activeIndex = session.doc.layers.findIndex((l) => l.id === active);
-	const busy = strokeRef.current !== null;
+	const stroking = strokeRef.current !== null;
+	const busy = locked || stroking;
 
 	const addLayer = () => {
 		const id = nextLayerId(session.doc);
@@ -209,25 +243,8 @@ export function PaintCanvas() {
 		act({ type: "selectLayer", t, layer: next.id });
 	};
 
-	const exportLog = () =>
-		download(
-			new Blob([JSON.stringify(session.log)], { type: "application/json" }),
-			"process-log.json",
-		);
-
-	// The PNG is for people, not for verification: browsers compress PNGs differently, so its bytes
-	// are not reproducible. The log and the raw layer buffers are what get hashed.
-	const exportImage = () => {
-		const canvas = document.createElement("canvas");
-		canvas.width = CANVAS_WIDTH;
-		canvas.height = CANVAS_HEIGHT;
-		const ctx = canvas.getContext("2d");
-		if (!ctx) return;
-		const image = ctx.createImageData(CANVAS_WIDTH, CANVAS_HEIGHT);
-		session.doc.composite(image.data);
-		ctx.putImageData(image, 0, 0);
-		canvas.toBlob((blob) => blob && download(blob, "artwork.png"), "image/png");
-	};
+	const exportLog = () => downloadLog(session.log);
+	const exportImage = () => void downloadImage(session.doc, session.log);
 
 	const toolLabel = TOOLS.find((t) => t.tool === tool)?.label;
 
@@ -236,13 +253,14 @@ export function PaintCanvas() {
 			<header className="flex items-center gap-4 border-b border-gray-300 bg-white px-4 py-2">
 				<h1 className="text-sm font-semibold">Canvas</h1>
 				<span className="text-xs text-gray-500 tabular-nums">
-					{CANVAS_WIDTH} × {CANVAS_HEIGHT}
+					{width} × {height}
 				</span>
-				<div className="ml-auto flex gap-2">
+				<div className="ml-auto flex items-center gap-2">
+					{headerActions}
 					<button
 						type="button"
 						className={`${button} ${unselected}`}
-						disabled={busy}
+						disabled={stroking}
 						onClick={exportImage}
 					>
 						Export image
@@ -250,7 +268,7 @@ export function PaintCanvas() {
 					<button
 						type="button"
 						className={`${button} ${unselected}`}
-						disabled={busy}
+						disabled={stroking}
 						onClick={exportLog}
 					>
 						Export log
@@ -267,6 +285,7 @@ export function PaintCanvas() {
 									key={t}
 									type="button"
 									aria-pressed={tool === t}
+									disabled={locked}
 									className={`${button} text-left ${tool === t ? selected : unselected}`}
 									onClick={() => setTool(t)}
 								>
@@ -279,6 +298,7 @@ export function PaintCanvas() {
 						<label className="flex items-center gap-2 text-sm">
 							<input
 								type="color"
+								disabled={locked}
 								className="h-8 w-10 cursor-pointer rounded border border-gray-300"
 								value={color}
 								onChange={(e) => setColor(e.target.value)}
@@ -290,6 +310,7 @@ export function PaintCanvas() {
 						<label className="flex items-center gap-2 text-sm">
 							<input
 								type="range"
+								disabled={locked}
 								className="min-w-0 flex-1"
 								min={1}
 								max={64}
@@ -307,13 +328,13 @@ export function PaintCanvas() {
 					<div className="grid h-full w-full place-items-center [container-type:size]">
 						<canvas
 							ref={canvasRef}
-							width={CANVAS_WIDTH}
-							height={CANVAS_HEIGHT}
+							width={width}
+							height={height}
 							// Largest size that fits the workspace at the canvas's aspect ratio.
 							style={{
-								width: `min(100cqw, calc(100cqh * ${CANVAS_WIDTH} / ${CANVAS_HEIGHT}))`,
+								width: `min(100cqw, calc(100cqh * ${width} / ${height}))`,
 							}}
-							className="cursor-crosshair bg-white shadow-md ring-1 ring-gray-300 [image-rendering:pixelated] [touch-action:none]"
+							className={`${locked ? "cursor-not-allowed" : "cursor-crosshair"} bg-white shadow-md ring-1 ring-gray-300 [image-rendering:pixelated] [touch-action:none]`}
 							onPointerDown={onPointerDown}
 							onPointerMove={onPointerMove}
 							onPointerUp={onPointerEnd}
@@ -389,6 +410,11 @@ export function PaintCanvas() {
 				<span className="ml-auto">
 					{session.log.actions.length} actions recorded
 				</span>
+				<span title={`Session key ${stored.sessionKey.address}`}>
+					Key {stored.sessionKey.address.slice(0, 6)}…
+					{stored.sessionKey.address.slice(-4)}
+				</span>
+				<span>{status}</span>
 			</footer>
 		</div>
 	);
@@ -438,13 +464,4 @@ function IconButton(props: {
 			{props.children}
 		</button>
 	);
-}
-
-function download(blob: Blob, filename: string): void {
-	const url = URL.createObjectURL(blob);
-	const a = document.createElement("a");
-	a.href = url;
-	a.download = filename;
-	a.click();
-	URL.revokeObjectURL(url);
 }

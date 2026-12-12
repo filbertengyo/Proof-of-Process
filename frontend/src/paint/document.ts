@@ -91,6 +91,8 @@ export class PaintDocument {
 			case "deleteLayer":
 				this.deleteLayer(action.layer);
 				return;
+			case "resume":
+				return;
 			default:
 				throw new Error(
 					`unknown action type ${(action as { type: unknown }).type}`,
@@ -146,6 +148,16 @@ export class PaintDocument {
 	endStroke(): void {
 		if (!this.stroke) throw new Error("no stroke in progress");
 		this.stroke = null;
+	}
+
+	/** True if no layer has a single visible pixel, so the composite is plain white. */
+	isBlank(): boolean {
+		return this.layers.every(({ pixels }) => {
+			for (let i = 3; i < pixels.length; i += 4) {
+				if (pixels[i] !== 0) return false;
+			}
+			return true;
+		});
 	}
 
 	/** Writes the visible image, all layers over a white background, into `out` (RGBA, opaque). */

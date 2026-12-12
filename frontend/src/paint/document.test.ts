@@ -109,6 +109,30 @@ describe("brush", () => {
 	});
 });
 
+describe("isBlank", () => {
+	test("is blank until something is painted, on any layer", () => {
+		expect(docWith().isBlank()).toBe(true);
+		expect(
+			docWith({ type: "addLayer", t: 0, layer: 2, index: 1 }).isBlank(),
+		).toBe(true);
+		expect(
+			docWith(
+				{ type: "addLayer", t: 0, layer: 2, index: 1 },
+				brush(2, 1, 0, [pt(5, 5)]),
+			).isBlank(),
+		).toBe(false);
+	});
+
+	test("is blank again once everything painted is erased", () => {
+		const doc = docWith(brush(1, 1, 0, [pt(5, 5)]), eraser(1, 1, [pt(5, 5)]));
+		expect(doc.isBlank()).toBe(true);
+	});
+
+	test("counts white paint, which is invisible on the background", () => {
+		expect(docWith(brush(1, 1, 0xffffff, [pt(5, 5)])).isBlank()).toBe(false);
+	});
+});
+
 describe("eraser", () => {
 	test("makes pixels transparent and shows the layer below", () => {
 		const doc = docWith(

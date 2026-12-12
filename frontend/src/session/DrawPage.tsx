@@ -1,0 +1,356 @@
+// Loads the current session from the browser, resumes it or starts one, and keeps it saved while drawing.
+
+import { useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type Address, UserRejectedRequestError } from "viem";
+import { errorMessage } from "#/chain/errors.ts";
+import { type ArtistSigner, rawKeyArtistSigner } from "#/keys/artist.ts";
+import { useKeyPrompt } from "#/keys/KeyDialog.tsx";
+import { PaintDocument } from "#/paint/document.ts";
+import { downloadImage, downloadLog } from "#/paint/export.ts";
+import {
+	CANVAS_HEIGHT,
+	CANVAS_WIDTH,
+	PaintCanvas,
+} from "#/paint/PaintCanvas.tsx";
+import { GasStatus } from "./GasStatus.tsx";
+import {
+	endSession,
+	newSession,
+	resumeSession,
+	type StoredSession,
+	sessionStatus,
+} from "./session.ts";
+import { SessionStore } from "./store.ts";
+import {
+	type PendingTransaction,
+	TransactionOverlay,
+} from "./TransactionOverlay.tsx";
+
+/** How long to wait after a change before saving, so a stroke isn't saved on every point. */
+const SAVE_DELAY_MS = 500;
+
+interface Loaded {
+	session: StoredSession;
+	doc: PaintDocument;
+	origin: number;
+}
+
+type SaveState = "saved" | "pending" | "failed" | "unavailable";
+
+function start(): Loaded {
+	const session = newSession(CANVAS_WIDTH, CANVAS_HEIGHT);
+	return {
+		session,
+		doc: PaintDocument.replay(session.log),
+		origin: performance.now(),
+	};
+}
+
+/** Resumes `session`, or returns undefined if it has ended or its log can't be replayed. */
+function resume(session: StoredSession): Loaded | undefined {
+	if (sessionStatus(session) !== "open") return undefined;
+	let doc: PaintDocument;
+	try {
+		doc = PaintDocument.replay(session.log);
+	} catch (err) {
+		console.error(
+			"Could not replay the saved session; starting a new one",
+			err,
+		);
+		return undefined;
+	}
+	const { t } = resumeSession(session);
+	return { session, doc, origin: performance.now() - t };
+}
+
+/**
+ * Opens a new session for the artist and returns their address; throws if it can't be opened, including
+ * UserRejectedRequestError if the artist cancels. Until openSession is sent this only asks for the artist key, so it
+ * can't fail any other way yet.
+ */
+async function openNewSession(signer: ArtistSigner): Promise<Address> {
+	return signer.withAccount(async (account) => account.address);
+}
+
+/**
+ * Finalizes `session` on-chain; throws if it can't, including UserRejectedRequestError if the artist cancels. Until
+ * finalizeSession is sent this only asks for the artist key. Nothing local changes until it succeeds.
+ */
+async function finalizeOnChain(
+	signer: ArtistSigner,
+	_session: StoredSession,
+	progress: (detail: string) => void,
+): Promise<void> {
+	progress("Waiting for your artist key…");
+	await signer.withAccount(async () => {});
+}
+
+/**
+ * Withdraws `session` on-chain; throws if it can't, including UserRejectedRequestError if the artist cancels. Until
+ * withdrawSession is sent this only asks for the artist key. Nothing local changes until it succeeds.
+ */
+async function withdrawOnChain(
+	signer: ArtistSigner,
+	_session: StoredSession,
+	progress: (detail: string) => void,
+): Promise<void> {
+	progress("Waiting for your artist key…");
+	await signer.withAccount(async () => {});
+}
+
+export function DrawPage() {
+	const [loaded, setLoaded] = useState<Loaded | null>(null);
+	const [saveState, setSaveState] = useState<SaveState>("saved");
+	const storeRef = useRef<SessionStore | null>(null);
+	const sessionRef = useRef<StoredSession | null>(null);
+	const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+	const { prompt, dialog } = useKeyPrompt();
+	const signer = useMemo(() => rawKeyArtistSigner(prompt), [prompt]);
+	const [checkedKey, setCheckedKey] = useState<Address | null>(null);
+	const navigate = useNavigate();
+
+	const save = useCallback(async () => {
+		clearTimeout(timerRef.current);
+		timerRef.current = undefined;
+		const store = storeRef.current;
+		const session = sessionRef.current;
+		if (!store || !session) return;
+		try {
+			await store.save(session);
+			if (!timerRef.current) setSaveState("saved");
+		} catch (err) {
+			console.error("Could not save the session", err);
+			setSaveState("failed");
+		}
+	}, []);
+
+	const scheduleSave = useCallback(() => {
+		if (!storeRef.current) return;
+		setSaveState("pending");
+		if (!timerRef.current) timerRef.current = setTimeout(save, SAVE_DELAY_MS);
+	}, [save]);
+
+	const show = useCallback(
+		(next: Loaded) => {
+			sessionRef.current = next.session;
+			setLoaded(next);
+			void save();
+		},
+		[save],
+	);
+
+	useEffect(() => {
+		let cancelled = false;
+		(async () => {
+			try {
+				storeRef.current = await SessionStore.open();
+			} catch (err) {
+				console.error("Session storage is unavailable", err);
+				setSaveState("unavailable");
+			}
+			const stored = await storeRef.current?.current().catch((err) => {
+				console.error("Could not load the saved session", err);
+				return undefined;
+			});
+			if (cancelled) return;
+			const resumed = stored && resume(stored);
+			if (resumed) {
+				show(resumed);
+				return;
+			}
+			// A new session is let in only once it is open. If the artist cancels or opening fails, back to the start page.
+			try {
+				const artist = await openNewSession(signer);
+				if (cancelled) return;
+				setCheckedKey(artist);
+				show(start());
+			} catch (err) {
+				if (!(err instanceof UserRejectedRequestError)) {
+					console.error("Could not open a session", err);
+				}
+				if (!cancelled) void navigate({ to: "/", replace: true });
+			}
+		})();
+
+		// Save straight away when the page is hidden or closed, rather than after the delay.
+		const flush = () => {
+			if (timerRef.current) void save();
+		};
+		const onVisibility = () => document.visibilityState === "hidden" && flush();
+		window.addEventListener("pagehide", flush);
+		document.addEventListener("visibilitychange", onVisibility);
+		return () => {
+			cancelled = true;
+			window.removeEventListener("pagehide", flush);
+			document.removeEventListener("visibilitychange", onVisibility);
+			flush();
+		};
+	}, [save, show, signer, navigate]);
+
+	const [ending, setEnding] = useState<"finished" | "cancelled" | null>(null);
+	const [endError, setEndError] = useState<string | null>(null);
+	// Set while an artist transaction is underway: the page is covered and inert until it succeeds or fails.
+	const [pending, setPending] = useState<PendingTransaction | null>(null);
+
+	/**
+	 * Ends the session as `status` on-chain first. Only if that succeeds is it marked ended and saved here, and the
+	 * artist sent back to the start page; the session stays stored but is no longer current, so opening /draw again
+	 * starts a new one. If it fails or the artist cancels, nothing changes and they stay on the page.
+	 */
+	const end = async (status: "finished" | "cancelled") => {
+		const session = sessionRef.current;
+		if (!session || !loaded || ending) return;
+		setEnding(status);
+		setEndError(null);
+		const title =
+			status === "finished" ? "Finishing session" : "Cancelling session";
+		const progress = (detail: string) => setPending({ title, detail });
+		try {
+			if (status === "finished")
+				await finalizeOnChain(signer, session, progress);
+			else await withdrawOnChain(signer, session, progress);
+		} catch (err) {
+			setEnding(null);
+			setPending(null);
+			if (!(err instanceof UserRejectedRequestError)) {
+				console.error(`Could not end the session as ${status}`, err);
+				setEndError(
+					`Could not ${status === "finished" ? "finish" : "cancel"} the session: ${errorMessage(err)}`,
+				);
+			}
+			return;
+		}
+
+		progress("Saving…");
+		endSession(session, status);
+		// Save the ended session, then stop saving so nothing makes it current again.
+		await save();
+		sessionRef.current = null;
+		try {
+			await storeRef.current?.clearCurrent();
+		} catch (err) {
+			// Not fatal: a stored session that has ended is never resumed.
+			console.error("Could not clear the current session", err);
+		}
+		if (status === "finished") {
+			progress("Downloading the image and the log…");
+			await downloadImage(loaded.doc, session.log);
+			downloadLog(session.log);
+		}
+		await navigate({ to: "/" });
+	};
+
+	const finish = () => {
+		// Not a security check: it only stops the artist finishing a session with nothing to show.
+		if (loaded?.doc.isBlank()) {
+			window.alert(
+				"There's nothing to finish: the canvas is empty. Draw something first, or cancel the session.",
+			);
+			return;
+		}
+		if (
+			window.confirm(
+				"Finish this session? The drawing can't be changed after this. You'll be asked for your artist key, then the final image and the process log will be downloaded.",
+			)
+		) {
+			void end("finished");
+		}
+	};
+
+	const cancel = () => {
+		if (
+			window.confirm(
+				"Cancel this session? You'll be asked for your artist key. The drawing stays stored in this browser, but you won't be able to return to it.",
+			)
+		) {
+			void end("cancelled");
+		}
+	};
+
+	if (!loaded) {
+		// The key dialog opens over this while a new session is being opened.
+		return (
+			<>
+				<div className="grid h-screen place-items-center text-sm text-gray-500">
+					Loading session…
+				</div>
+				{dialog}
+			</>
+		);
+	}
+
+	return (
+		<>
+			<div inert={pending !== null}>
+				<PaintCanvas
+					key={loaded.session.id}
+					stored={loaded.session}
+					doc={loaded.doc}
+					origin={loaded.origin}
+					onChange={scheduleSave}
+					locked={pending !== null}
+					status={SAVE_LABELS[saveState]}
+					headerActions={
+						<>
+							<GasStatus
+								sessionKey={loaded.session.sessionKey.address}
+								signer={signer}
+								onPending={setPending}
+							/>
+							{checkedKey && (
+								<span
+									className="text-xs text-gray-500"
+									title={`The key you entered belongs to ${checkedKey}. It was not kept.`}
+								>
+									Key is for{" "}
+									<span className="font-mono">
+										{checkedKey.slice(0, 6)}…{checkedKey.slice(-4)}
+									</span>
+								</span>
+							)}
+							{endError && (
+								<span
+									className="max-w-xs truncate text-xs text-red-700"
+									role="alert"
+									title={endError}
+								>
+									{endError}
+								</span>
+							)}
+							<button
+								type="button"
+								className={buttonClass}
+								disabled={ending !== null}
+								onClick={cancel}
+							>
+								{ending === "cancelled" ? "Cancelling…" : "Cancel session"}
+							</button>
+							<button
+								type="button"
+								className="rounded border border-gray-900 bg-gray-900 px-3 py-1 text-sm text-white hover:bg-gray-700 disabled:opacity-40"
+								disabled={ending !== null}
+								onClick={finish}
+							>
+								{ending === "finished" ? "Finishing…" : "Finish session"}
+							</button>
+						</>
+					}
+				/>
+			</div>
+			<TransactionOverlay pending={pending} />
+			{dialog}
+		</>
+	);
+}
+
+const buttonClass =
+	"rounded border border-gray-300 bg-white px-3 py-1 text-sm hover:bg-gray-100 disabled:opacity-40";
+
+const SAVE_LABELS: Record<SaveState, string> = {
+	saved: "Saved in this browser",
+	pending: "Saving…",
+	failed: "Not saved: storage error",
+	unavailable: "Not saved: browser storage unavailable",
+};

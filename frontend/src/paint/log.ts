@@ -93,13 +93,22 @@ export interface DeleteLayerAction extends ActionBase {
 	layer: number;
 }
 
+/**
+ * Marks where the session was picked up again after the page was reloaded or reopened. Does not change any pixel.
+ * Its `t` counts the time the page was closed, so the gap stays visible in the log.
+ */
+export interface ResumeAction extends ActionBase {
+	type: "resume";
+}
+
 export type Action =
 	| StrokeAction
 	| FillAction
 	| AddLayerAction
 	| SelectLayerAction
 	| MoveLayerAction
-	| DeleteLayerAction;
+	| DeleteLayerAction
+	| ResumeAction;
 
 export interface ProcessLog {
 	header: LogHeader;

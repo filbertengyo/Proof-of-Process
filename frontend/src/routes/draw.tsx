@@ -1,4 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PaintCanvas } from "#/paint/PaintCanvas.tsx";
+import { DrawPage } from "#/session/DrawPage.tsx";
 
-export const Route = createFileRoute("/draw")({ component: PaintCanvas });
+export const Route = createFileRoute("/draw")({ component: DrawPage });

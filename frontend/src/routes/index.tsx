@@ -1,14 +1,19 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/")({ component: Home });
 
 function Home() {
 	return (
-		<div className="p-8">
-			<h1 className="text-4xl font-bold">Welcome to TanStack Start</h1>
-			<p className="mt-4 text-lg">
-				Edit <code>src/routes/index.tsx</code> to get started.
-			</p>
-		</div>
+		<main className="grid h-screen place-items-center bg-gray-100 text-gray-900">
+			<div className="flex flex-col items-center gap-4">
+				<h1 className="text-2xl font-semibold">Proof of Process</h1>
+				<Link
+					to="/draw"
+					className="rounded border border-gray-900 bg-gray-900 px-4 py-2 text-sm text-white hover:bg-gray-700"
+				>
+					Go to canvas
+				</Link>
+			</div>
+		</main>
 	);
 }
