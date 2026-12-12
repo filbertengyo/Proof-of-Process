@@ -21,7 +21,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { component: backend, kind: go }
           - { component: oracle/drand, kind: go }
           - { component: frontend, kind: node }
           - { component: smart-contract, kind: foundry }
@@ -79,7 +78,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { component: backend, kind: go }
           - { component: oracle/drand, kind: go }
           - { component: frontend, kind: node }
           - { component: smart-contract, kind: foundry }
@@ -130,7 +128,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { component: backend, kind: docker }
           - { component: oracle/drand, kind: docker }
           - { component: frontend, kind: docker }
           - { component: smart-contract, kind: foundry }

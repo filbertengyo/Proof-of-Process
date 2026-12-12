@@ -1,7 +1,7 @@
 #   make            lint + test + build everything
-#   make lint       lint all components     (lint-backend, lint-oracle/drand, ...)
-#   make test       test all components     (test-backend, ...)
-#   make build      build all components    (build-backend, ...)
+#   make lint       lint all components     (lint-oracle/drand, lint-frontend, ...)
+#   make test       test all components     (test-frontend, ...)
+#   make build      build all components    (build-frontend, ...)
 #   make fmt        auto-format all components
 #   make up         start the stack: chain, then contracts, then the rest
 #   make contracts  redeploy contracts to the running chain, then apply .env (no rebuild)
@@ -11,7 +11,7 @@
 #   make docker     build Docker images via docker compose
 #   make clean      remove build outputs
 
-GO_COMPONENTS := backend oracle/drand
+GO_COMPONENTS := oracle/drand
 COMPONENTS    := $(GO_COMPONENTS) frontend smart-contract
 DIST          := dist
 
@@ -34,7 +34,7 @@ test:  $(addprefix test-,$(COMPONENTS))
 build: $(addprefix build-,$(COMPONENTS))
 fmt:   $(addprefix fmt-,$(COMPONENTS))
 
-# ---- Go (backend, oracles) --------------------------------------------------
+# ---- Go (oracles) -----------------------------------------------------------
 
 $(addprefix lint-,$(GO_COMPONENTS)): lint-%:
 	@unformatted="$$(cd $* && gofmt -l .)"; \

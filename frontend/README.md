@@ -8,7 +8,6 @@ and the app fetches `/env.json` from its own origin before it renders:
 
 ```json
 {
-  "BACKEND_URL": "http://localhost:5761",
   "CHAIN_URL": "http://127.0.0.1:8545",
   "CONTRACT_COUNTER": "0xdB7d6AB1f17c6b31909aE466702703dAEf9269Cf"
 }
@@ -29,7 +28,6 @@ The app uses these:
 | Variable          | Contents                                                                     |
 |-------------------|------------------------------------------------------------------------------|
 | `CHAIN_URL`       | The chain's JSON-RPC endpoint. The chain ID is read from it with `eth_chainId` |
-| `BACKEND_URL`     | The backend API                                                              |
 | `CONTRACT_<NAME>` | A contract's proxy address, written to the root `.env` by `make up`         |
 
 > [!WARNING]
@@ -53,7 +51,6 @@ services:
       - "80:80"
     environment:
       - CHAIN_URL
-      - BACKEND_URL
       - CONTRACT_*
 ```
 

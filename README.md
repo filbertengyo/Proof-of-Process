@@ -15,8 +15,7 @@ All configuration lives in one `.env` file in the repo root. `make up` creates i
 
 | Variable(s)                                             | Used by                | Notes                                                              |
 |---------------------------------------------------------|------------------------|--------------------------------------------------------------------|
-| `CHAIN_URL`, `BACKEND_URL`                              | frontend               | Opened by the user's browser, so must be reachable from it         |
-| `POSTGRES_*`                                            | backenddb              |                                                                    |
+| `CHAIN_URL`                                             | frontend               | Opened by the user's browser, so must be reachable from it         |
 | `RPC_URL`, `PRIVATE_KEY`                                | contract deployment    | Optional; default to the local dev chain and its account           |
 | `CONTRACT_<NAME>`                                       | frontend, oracle-drand | Proxy addresses, written by `make up`; don't edit                  |
 | `ORACLE_PRIVATE_KEY`, `ORACLE_START_BLOCK`, `DRAND_URL` | oracle-drand           | Optional; see [oracle/drand](oracle/drand/README.md#configuration) |
@@ -46,7 +45,6 @@ The contract addresses only exist once the chain is up, so start the stack with 
 | Service  | Address                 |
 |----------|-------------------------|
 | Frontend | http://localhost:8080   |
-| Backend  | http://localhost:5761   |
 | Chain    | http://127.0.0.1:8545   |
 
 The frontend writes the browser-facing variables to `/env.json` when its container starts, so nothing

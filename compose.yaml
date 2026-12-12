@@ -11,31 +11,9 @@ services:
     env_file: .env
     environment:
       - CHAIN_URL
-      - BACKEND_URL
     volumes:
       - ./frontend:/app
       - /app/node_modules
-
-  backend:
-    build:
-      context: backend
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    ports:
-      - "5761:80"
-    depends_on:
-      - backenddb
-
-  backenddb:
-    image: postgres:19-alpine
-    restart: unless-stopped
-    shm_size: 128mb
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-    volumes:
-      - pgdata:/var/lib/postgresql
 
   oracle-drand:
     build:
@@ -63,5 +41,4 @@ services:
       - chaindata:/chaindata
 
 volumes:
-  pgdata:
   chaindata:
