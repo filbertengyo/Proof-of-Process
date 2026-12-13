@@ -14,7 +14,8 @@
     "lint": "biome lint",
     "check": "biome check",
     "test": "vitest run",
-    "checkpoint-sim": "node scripts/checkpoint-sim.ts"
+    "checkpoint-sim": "node scripts/checkpoint-sim.ts",
+    "abi": "node scripts/generate-abi.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.18",

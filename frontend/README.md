@@ -74,6 +74,17 @@ To run Vite outside Docker, generate the file from the root `.env` first:
 (set -a; . ../.env; sh scripts/generate-env-json.sh public/env.json) && npm run dev
 ```
 
+The contract's ABI for viem is `src/chain/abi.ts`, generated from the ABI in `smart-contract/out`. After changing the
+contract, regenerate and commit it (needs Foundry):
+
+```sh
+npm run abi   # runs forge build, then writes and formats src/chain/abi.ts
+```
+
+It's committed so the Docker build, whose context is only this directory, doesn't need Foundry, and it's a TypeScript
+`as const` literal rather than the JSON so viem can type-check every call and event against it. CI doesn't check that it
+matches the contract.
+
 ## Checkpoints
 
 The format is specified in the [root README](../README.md#checkpoints). `src/paint/checkpoint.ts` implements it. The
