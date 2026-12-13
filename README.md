@@ -81,7 +81,7 @@ exactly.
 
   `contract` is the ProofOfProcess proxy and `index` counts from 0, as in `CheckpointSubmitted`. Chain id, contract,
   session and artist tie the hash to one session, so a checkpoint can't be copied into another.
-- [`frontend/src/paint/testdata/checkpoint-vectors.json`](frontend/src/paint/testdata/checkpoint-vectors.json) holds
+- [`test/data/checkpoint-vectors.json`](test/data/checkpoint-vectors.json) holds
   test cases whose hashes were computed with Foundry's `cast`, independently of any implementation. Every
   implementation should check itself against it.
 

@@ -1,5 +1,5 @@
 {
-	"description": "checkpointHash test cases (see frontend/src/paint/checkpoint.ts). header and slice are the exact file contents; the expected hashes were computed with Foundry's cast, independently of the frontend code.",
+	"description": "checkpointHash test cases (see the root README, \"Checkpoints\"). header and slice are the exact file contents; the expected hashes were computed with Foundry's cast, independently of any implementation.",
 	"tag": "PoP-checkpoint-v1",
 	"cases": [
 		{

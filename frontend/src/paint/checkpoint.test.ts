@@ -1,5 +1,6 @@
 import type { Address } from "viem";
 import { describe, expect, test } from "vitest";
+import vectors from "../../../test/data/checkpoint-vectors.json";
 import {
 	type CheckpointDomain,
 	checkpointHash,
@@ -8,7 +9,6 @@ import {
 	nextCheckpoint,
 } from "./checkpoint.ts";
 import type { Action, ProcessLog, StrokeAction } from "./log.ts";
-import vectors from "./testdata/checkpoint-vectors.json";
 
 const enc = new TextEncoder();
 

@@ -84,7 +84,7 @@ isn't called by the app yet: uploading to IPFS, `submitCheckpoint` and when a ch
 - The renderer version is `RENDERER_VERSION` in `src/paint/log.ts`. Bump it whenever the same log would give
   different pixels; the pinned replay test in `src/paint/document.test.ts` fails when that happens.
 - `src/paint/checkpoint.test.ts` checks the code against the shared test cases in
-  `src/paint/testdata/checkpoint-vectors.json`.
+  [`test/data/checkpoint-vectors.json`](../test/data/checkpoint-vectors.json).
 
 ## Sessions and keys
 
