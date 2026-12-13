@@ -1,5 +1,5 @@
-// Cuts the process log into checkpoints and computes each one's checkpointHash. The format is specified in
-// frontend/README.md ("Checkpoints"); this module only computes, it doesn't upload or submit.
+// Cuts the process log into checkpoints and computes each one's checkpointHash. The format is specified in the
+// root README ("Checkpoints"); this module only computes, it doesn't upload or submit.
 
 import {
 	type Address,

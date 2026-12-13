@@ -54,12 +54,36 @@ public chain.
 Only commitments go on-chain: checkpoint hashes, the chain head, the final work's perceptual hash and the Merkle root
 of the session's data. The raw process log stays off-chain, one slice per checkpoint, and must be kept: if it is lost,
 its hashes prove nothing. Pixels aren't committed: the log replays to the same pixels everywhere, so a verifier
-replays it. How a checkpoint is encoded and hashed is described in
-[frontend/README.md](frontend/README.md#checkpoints).
+replays it (see [Checkpoints](#checkpoints)).
 
 Two kinds of hash are used side by side:
 - **cryptographic hashes** (keccak/SHA-256) for exact integrity: one changed byte changes the hash;
 - a **perceptual hash** (pHash) of the final work, to find the same image after resizing or re-encoding.
+
+### Checkpoints
+The Canvas computes each checkpoint and a verifier recomputes it from the files on IPFS, so both must follow this
+exactly.
+
+- A checkpoint holds the log actions finished since the previous one, never part of an action: a stroke still being
+  drawn waits for the next checkpoint. Checkpoint 0 starts at action 0 and each one starts where the previous one
+  ended, so together they cover the whole log. A checkpoint with no new actions is never made.
+- Pixels aren't part of it. The log header names the renderer version the log is meant for, and replaying the log
+  with that renderer gives the same pixels everywhere.
+- Each checkpoint is two JSON files: the log header and the slice (an array of its actions). The hash covers their
+  exact bytes, so a verifier hashes the files it fetched as they are and never re-serializes anything:
+
+  ```
+  checkpointHash = keccak256(abi.encode(
+      string "PoP-checkpoint-v1", uint256 chainId, address contract, uint256 sessionId, address artist,
+      uint64 index, uint64 firstAction, uint64 actionCount,
+      bytes32 keccak256(headerBytes), bytes32 keccak256(sliceBytes)))
+  ```
+
+  `contract` is the ProofOfProcess proxy and `index` counts from 0, as in `CheckpointSubmitted`. Chain id, contract,
+  session and artist tie the hash to one session, so a checkpoint can't be copied into another.
+- [`frontend/src/paint/testdata/checkpoint-vectors.json`](frontend/src/paint/testdata/checkpoint-vectors.json) holds
+  test cases whose hashes were computed with Foundry's `cast`, independently of any implementation. Every
+  implementation should check itself against it.
 
 ### A session
 1. **Open.** The Canvas generates a fresh **session key** and keeps it in the browser (IndexedDB). The artist calls
