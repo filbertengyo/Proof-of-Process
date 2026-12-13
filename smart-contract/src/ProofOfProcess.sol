@@ -38,7 +38,8 @@ contract ProofOfProcess is Upgradeable {
         /// keccak256(abi.encode(prevHead, checkpointHash)) over all checkpoints, starting from zero.
         bytes32 chainHead;
         bytes32 finalWorkPHash;
-        bytes32 merkleRoot;
+        /// sha2-256 digest of the CID of the session's folder on IPFS (CIDv1, dag-pb, sha2-256), where its files are.
+        bytes32 filesCid;
     }
 
     /// A verifier's latest verdict on a session.
@@ -64,7 +65,7 @@ contract ProofOfProcess is Upgradeable {
 
     event SessionOpened(uint256 indexed sessionId, address indexed artist, address indexed sessionKey);
     event CheckpointSubmitted(uint256 indexed sessionId, uint64 index, bytes32 checkpointHash, bytes32 chainHead);
-    event SessionFinalized(uint256 indexed sessionId, bytes32 finalWorkPHash, bytes32 merkleRoot);
+    event SessionFinalized(uint256 indexed sessionId, bytes32 finalWorkPHash, bytes32 filesCid);
     event SessionWithdrawn(uint256 indexed sessionId);
     event VerdictSubmitted(uint256 indexed sessionId, address indexed verifier, Verdict verdict, string reason);
 
@@ -116,18 +117,19 @@ contract ProofOfProcess is Upgradeable {
         emit CheckpointSubmitted(sessionId, index, checkpointHash, newHead);
     }
 
-    /// Closes a session with at least one checkpoint, binding the final work's perceptual hash and the Merkle root of
-    /// the session's off-chain data. SessionFinalized is also the request for verifiers to judge it.
-    function finalizeSession(uint256 sessionId, bytes32 finalWorkPHash, bytes32 merkleRoot) external {
+    /// Closes a session with at least one checkpoint, recording the final work's perceptual hash and where the session's
+    /// files are: filesCid is the sha2-256 digest of its IPFS folder's CID. SessionFinalized is also the request for
+    /// verifiers to judge it.
+    function finalizeSession(uint256 sessionId, bytes32 finalWorkPHash, bytes32 filesCid) external {
         Session storage s = _artistSession(sessionId, SessionStatus.Open);
         if (s.checkpointCount == 0) revert NoCheckpoints(sessionId);
-        if (finalWorkPHash == 0 || merkleRoot == 0) revert EmptyHash();
+        if (finalWorkPHash == 0 || filesCid == 0) revert EmptyHash();
 
         s.status = SessionStatus.Finalized;
         s.finalizedAt = _now();
         s.finalWorkPHash = finalWorkPHash;
-        s.merkleRoot = merkleRoot;
-        emit SessionFinalized(sessionId, finalWorkPHash, merkleRoot);
+        s.filesCid = filesCid;
+        emit SessionFinalized(sessionId, finalWorkPHash, filesCid);
     }
 
     /// Marks an open or finalized session as withdrawn by its artist. Its record and verdicts stay readable.

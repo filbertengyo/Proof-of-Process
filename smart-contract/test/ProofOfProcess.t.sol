@@ -9,7 +9,7 @@ contract ProofOfProcessTest is Test {
     bytes32 constant CP1 = keccak256("checkpoint 1");
     bytes32 constant CP2 = keccak256("checkpoint 2");
     bytes32 constant PHASH = keccak256("phash");
-    bytes32 constant ROOT = keccak256("root");
+    bytes32 constant CID = keccak256("cid");
 
     ProofOfProcess pop;
     address artist = makeAddr("artist");
@@ -47,7 +47,7 @@ contract ProofOfProcessTest is Test {
     function finalized() internal returns (uint256 id) {
         (id,) = twoCheckpoints();
         vm.prank(artist);
-        pop.finalizeSession(id, PHASH, ROOT);
+        pop.finalizeSession(id, PHASH, CID);
     }
 
     function judge(address who, uint256 id, ProofOfProcess.Verdict verdict, string memory reason) internal {
@@ -182,7 +182,7 @@ contract ProofOfProcessTest is Test {
     function test_Submit_RejectsFinalizedSession() public {
         (uint256 id, bytes32 h2) = twoCheckpoints();
         vm.prank(artist);
-        pop.finalizeSession(id, PHASH, ROOT);
+        pop.finalizeSession(id, PHASH, CID);
         vm.expectRevert(
             abi.encodeWithSelector(ProofOfProcess.WrongStatus.selector, id, ProofOfProcess.SessionStatus.Finalized)
         );
@@ -194,15 +194,15 @@ contract ProofOfProcessTest is Test {
         vm.warp(vm.getBlockTimestamp() + 10);
 
         vm.expectEmit(address(pop));
-        emit ProofOfProcess.SessionFinalized(id, PHASH, ROOT);
+        emit ProofOfProcess.SessionFinalized(id, PHASH, CID);
         vm.prank(artist);
-        pop.finalizeSession(id, PHASH, ROOT);
+        pop.finalizeSession(id, PHASH, CID);
 
         ProofOfProcess.Session memory s = pop.verifyWork(id);
         assertEq(uint8(s.status), uint8(ProofOfProcess.SessionStatus.Finalized));
         assertEq(s.finalizedAt, vm.getBlockTimestamp());
         assertEq(s.finalWorkPHash, PHASH);
-        assertEq(s.merkleRoot, ROOT);
+        assertEq(s.filesCid, CID);
         assertEq(s.chainHead, h2);
     }
 
@@ -210,14 +210,14 @@ contract ProofOfProcessTest is Test {
         uint256 id = open();
         vm.prank(artist);
         vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.NoCheckpoints.selector, id));
-        pop.finalizeSession(id, PHASH, ROOT);
+        pop.finalizeSession(id, PHASH, CID);
     }
 
     function test_Finalize_RejectsEmptyHashes() public {
         (uint256 id,) = twoCheckpoints();
         vm.startPrank(artist);
         vm.expectRevert(ProofOfProcess.EmptyHash.selector);
-        pop.finalizeSession(id, 0, ROOT);
+        pop.finalizeSession(id, 0, CID);
         vm.expectRevert(ProofOfProcess.EmptyHash.selector);
         pop.finalizeSession(id, PHASH, 0);
     }
@@ -225,32 +225,32 @@ contract ProofOfProcessTest is Test {
     function test_Finalize_RejectsTwice() public {
         (uint256 id,) = twoCheckpoints();
         vm.startPrank(artist);
-        pop.finalizeSession(id, PHASH, ROOT);
+        pop.finalizeSession(id, PHASH, CID);
         vm.expectRevert(
             abi.encodeWithSelector(ProofOfProcess.WrongStatus.selector, id, ProofOfProcess.SessionStatus.Finalized)
         );
-        pop.finalizeSession(id, PHASH, ROOT);
+        pop.finalizeSession(id, PHASH, CID);
     }
 
     function test_Finalize_RejectsOtherArtist() public {
         (uint256 id,) = twoCheckpoints();
         vm.prank(stranger);
         vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.NotSessionArtist.selector, id));
-        pop.finalizeSession(id, PHASH, ROOT);
+        pop.finalizeSession(id, PHASH, CID);
     }
 
     function test_Finalize_RejectsSessionKey() public {
         (uint256 id,) = twoCheckpoints();
         vm.prank(sessionKey);
         vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.NotSessionArtist.selector, id));
-        pop.finalizeSession(id, PHASH, ROOT);
+        pop.finalizeSession(id, PHASH, CID);
     }
 
     function test_Withdraw_OpenAndFinalized() public {
         uint256 openId = open();
         (uint256 finalId,) = twoCheckpoints();
         vm.startPrank(artist);
-        pop.finalizeSession(finalId, PHASH, ROOT);
+        pop.finalizeSession(finalId, PHASH, CID);
 
         vm.expectEmit(address(pop));
         emit ProofOfProcess.SessionWithdrawn(openId);

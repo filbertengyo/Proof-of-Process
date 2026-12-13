@@ -96,8 +96,9 @@ The only privileged key is the one that owns the proxy and can upgrade it. The c
    to pay for the checkpoints' gas, so one artist transaction both opens and funds the session.
 2. `submitCheckpoint(sessionId, checkpointHash, prevHead)`, sent by the session key, appends a checkpoint and returns
    the new head, `keccak256(abi.encode(prevHead, checkpointHash))`. The first `prevHead` is zero.
-3. `finalizeSession(sessionId, finalWorkPHash, merkleRoot)` closes a session that has at least one checkpoint. It
-   stores the final work's perceptual hash and the Merkle root of the session's off-chain data.
+3. `finalizeSession(sessionId, finalWorkPHash, filesCid)` closes a session that has at least one checkpoint. It
+   stores the final work's perceptual hash and `filesCid`, which says where the session's files are: the sha2-256
+   digest of the CID of its folder on IPFS (CIDv1, dag-pb, sha2-256), from which a verifier rebuilds the CID.
 4. Verifiers see `SessionFinalized`, judge the session, and call `submitVerdict(sessionId, verdict, reason)`.
 5. `withdrawSession(sessionId)` lets the artist mark an open or finalized session as withdrawn. The record and its
    verdicts stay.

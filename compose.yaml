@@ -25,9 +25,13 @@ services:
     env_file: .env
     environment:
       - ORACLE_RPC_URL=http://chain:8545
+      - ORACLE_IPFS_GATEWAY_URL=http://ipfs:8080
       - ORACLE_START_BLOCK
+      - ORACLE_RETRY_INTERVAL
+      - VERIFIER_PRIVATE_KEY
     depends_on:
       - chain
+      - ipfs
 
   chain:
     image: ethereum/client-go:release-1.17

@@ -7,6 +7,8 @@ import (
 	"math/big"
 	"time"
 
+	"github.com/ethereum/go-ethereum/common"
+
 	"proof-of-process/oracle/bindings"
 )
 
@@ -15,12 +17,19 @@ const maxLogRange = 5_000
 
 // Verdict values, as in ProofOfProcess.Verdict.
 const (
+	verdictNone         uint8 = 0
 	verdictPass         uint8 = 1
 	verdictFail         uint8 = 2
 	verdictInconclusive uint8 = 3
 )
 
-var errNotImplemented = errors.New("judging is not implemented yet")
+var verdictNames = map[uint8]string{
+	verdictNone: "None", verdictPass: "Pass", verdictFail: "Fail", verdictInconclusive: "Inconclusive",
+}
+
+// errNotFinalized means the session can't take a verdict (it was withdrawn):
+// it is dropped rather than retried.
+var errNotFinalized = errors.New("session isn't finalized")
 
 type chainAPI interface {
 	blockNumber(ctx context.Context) (uint64, error)
@@ -28,27 +37,39 @@ type chainAPI interface {
 	session(ctx context.Context, id *big.Int) (bindings.ProofOfProcessSession, error)
 }
 
+// verdictStore reads and submits this verifier's own verdicts on-chain.
+type verdictStore interface {
+	own(ctx context.Context, id *big.Int) (verdict uint8, reason string, err error)
+	submit(ctx context.Context, id *big.Int, verdict uint8, reason string) (common.Hash, error)
+}
+
 // judgeFunc decides a verdict and a short reason for a finalized session.
 type judgeFunc func(ctx context.Context, id *big.Int, s bindings.ProofOfProcessSession) (verdict uint8, reason string, err error)
 
-// judge is where the real verifier goes: fetch the session's files, check them
-// against the on-chain hashes, analyse the process, and return Pass, Fail or
-// Inconclusive with a short reason.
-func judge(context.Context, *big.Int, bindings.ProofOfProcessSession) (uint8, string, error) {
-	return 0, "", errNotImplemented
-}
-
-// verifier watches ProofOfProcess for SessionFinalized events and judges each
-// session. It doesn't submit verdicts yet.
+// verifier watches ProofOfProcess for SessionFinalized events, judges each
+// session and submits its verdict. A session judged Inconclusive, or that
+// couldn't be judged or submitted, is tried again after retryEvery.
 type verifier struct {
-	chain chainAPI
-	judge judgeFunc
-	log   *slog.Logger
-	next  uint64 // next block to scan
+	chain      chainAPI
+	judge      judgeFunc
+	verdicts   verdictStore // nil: verdicts are only logged
+	log        *slog.Logger
+	next       uint64 // next block to scan
+	retryEvery time.Duration
+	retries    map[string]retry
+	now        func() time.Time
 }
 
-func newVerifier(c chainAPI, j judgeFunc, startBlock uint64, log *slog.Logger) *verifier {
-	return &verifier{chain: c, judge: j, log: log, next: startBlock}
+type retry struct {
+	id *big.Int
+	at time.Time
+}
+
+func newVerifier(c chainAPI, j judgeFunc, vs verdictStore, startBlock uint64, retryEvery time.Duration, log *slog.Logger) *verifier {
+	return &verifier{
+		chain: c, judge: j, verdicts: vs, log: log, next: startBlock,
+		retryEvery: retryEvery, retries: map[string]retry{}, now: time.Now,
+	}
 }
 
 func (v *verifier) run(ctx context.Context, interval time.Duration) error {
@@ -66,10 +87,17 @@ func (v *verifier) run(ctx context.Context, interval time.Duration) error {
 	}
 }
 
-// step scans the blocks since the last step and judges the sessions finalized
-// in them. A chain error stops it before the failing range, which the next
-// step scans again.
+// step judges the sessions whose retry is due, then scans the blocks since the
+// last step and judges the sessions finalized in them. A chain error stops the
+// scan before the failing range, which the next step scans again.
 func (v *verifier) step(ctx context.Context) error {
+	now := v.now()
+	for key, r := range v.retries {
+		if !now.Before(r.at) {
+			delete(v.retries, key)
+			v.handle(ctx, r.id)
+		}
+	}
 	head, err := v.chain.blockNumber(ctx)
 	if err != nil {
 		return err
@@ -88,17 +116,62 @@ func (v *verifier) step(ctx context.Context) error {
 	return nil
 }
 
+func (v *verifier) retryLater(id *big.Int) {
+	v.retries[id.String()] = retry{id: id, at: v.now().Add(v.retryEvery)}
+}
+
+// handle judges session id and submits the verdict, unless this verifier has
+// already given it a Pass or Fail.
 func (v *verifier) handle(ctx context.Context, id *big.Int) {
+	log := v.log.With("session", id)
+	previous, previousReason := verdictNone, ""
+	if v.verdicts != nil {
+		var err error
+		previous, previousReason, err = v.verdicts.own(ctx, id)
+		if err != nil {
+			log.Warn("read own verdict, will retry", "err", err)
+			v.retryLater(id)
+			return
+		}
+		if previous == verdictPass || previous == verdictFail {
+			log.Debug("already judged", "verdict", verdictNames[previous])
+			return
+		}
+	}
+
 	s, err := v.chain.session(ctx, id)
 	if err != nil {
-		v.log.Error("read session", "session", id, "err", err)
+		log.Warn("read session, will retry", "err", err)
+		v.retryLater(id)
 		return
 	}
 	verdict, reason, err := v.judge(ctx, id, s)
-	if err != nil {
-		v.log.Warn("session not judged", "session", id, "err", err)
+	if errors.Is(err, errNotFinalized) {
+		log.Info("not judged", "err", err)
 		return
 	}
-	// TODO: submitVerdict(id, verdict, reason) with the verifier's own key.
-	v.log.Info("judged session", "session", id, "verdict", verdict, "reason", reason)
+	if err != nil {
+		log.Warn("not judged, will retry", "err", err)
+		v.retryLater(id)
+		return
+	}
+	log = log.With("verdict", verdictNames[verdict], "reason", reason)
+	if verdict == verdictInconclusive {
+		v.retryLater(id)
+	}
+
+	switch {
+	case v.verdicts == nil:
+		log.Info("judged (not submitted: no verifier key)")
+	case verdict == previous && reason == previousReason:
+		log.Info("judged, unchanged since last submitted")
+	default:
+		tx, err := v.verdicts.submit(ctx, id, verdict, reason)
+		if err != nil {
+			log.Warn("submit verdict, will retry", "tx", tx, "err", err)
+			v.retryLater(id)
+			return
+		}
+		log.Info("verdict submitted", "tx", tx)
+	}
 }

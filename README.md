@@ -39,9 +39,9 @@ flowchart TB
 | Component                                                                    | Role                                                                                                   |
 |------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|
 | [Canvas app](frontend/README.md)                                             | Drawing app: captures the process, hashes checkpoints, sends the session's transactions                |
-| [`ProofOfProcess`](smart-contract/README.md#proof-of-process-proofofprocess) | Stores each session's checkpoint chain, final perceptual hash, Merkle root and verifiers' verdicts     |
+| [`ProofOfProcess`](smart-contract/README.md#proof-of-process-proofofprocess) | Stores each session's checkpoint chain, final perceptual hash, files' CID and verifiers' verdicts      |
 | [IPFS](#ipfs) (dev node only)                                                | Holds the raw process log, one slice per checkpoint; their hashes are on-chain                         |
-| [Verifier oracle](oracle/README.md) (stub)                                   | Off-chain service that judges a finalized session and submits a verdict and a reason to the contract   |
+| [Verifier oracle](oracle/README.md) (example)                                | Off-chain service that judges a finalized session and submits a verdict and a reason to the contract   |
 | Dashboard (planned)                                                          | Verifier client, separate from the Canvas: shows the record, the verdicts and their reasons            |
 
 Everything a verifier needs ("is this work recorded, by which address, what was the process?") comes from the chain
@@ -51,9 +51,9 @@ The proof of concept runs on a private chain (a single geth `--dev` node). A rea
 public chain.
 
 ### On-chain vs off-chain
-Only commitments go on-chain: checkpoint hashes, the chain head, the final work's perceptual hash and the Merkle root
-of the session's data. The raw process log stays off-chain, one slice per checkpoint, and must be kept: if it is lost,
-its hashes prove nothing. Pixels aren't committed: the log replays to the same pixels everywhere, so a verifier
+Only commitments go on-chain: checkpoint hashes, the chain head, the final work's perceptual hash and the CID of the
+session's folder on IPFS. The raw process log stays off-chain, one slice per checkpoint, and must be kept: if it is
+lost, its hashes prove nothing. Pixels aren't committed: the log replays to the same pixels everywhere, so a verifier
 replays it (see [Checkpoints](#checkpoints)).
 
 Two kinds of hash are used side by side:
@@ -84,6 +84,12 @@ exactly.
 - [`test/data/checkpoint-vectors.json`](test/data/checkpoint-vectors.json) holds
   test cases whose hashes were computed with Foundry's `cast`, independently of any implementation. Every
   implementation should check itself against it.
+- **Where the files are.** A session's files are one IPFS folder holding `<index>/header.json` and
+  `<index>/slice.json` for each checkpoint. The Canvas uploads each checkpoint's files as it makes them and links
+  them into the folder, then records the folder's CID when it finalizes the session, as `filesCid`: the 32-byte
+  sha2-256 digest of the CID, which is always CIDv1, dag-pb, sha2-256 (the IPFS defaults for a folder). A CID names
+  fixed content, so the recorded folder can't change afterwards; the CID only says where to fetch the files, and
+  their integrity still rests on the checkpoint hashes.
 
 ### A session
 1. **Open.** The Canvas generates a fresh **session key** and keeps it in the browser (IndexedDB). The artist calls
@@ -94,8 +100,9 @@ exactly.
    `submitCheckpoint(sessionId, checkpointHash, prevHead)`. The contract requires `prevHead` to equal the session's
    current head, so checkpoints can't be reordered, swapped or dropped, and sets the new head to
    `keccak256(abi.encode(prevHead, checkpointHash))`.
-3. **Finish.** The artist calls `finalizeSession(sessionId, finalWorkPHash, merkleRoot)`. At least one checkpoint is
-   required. The Canvas then returns the session key's remaining ETH to the artist.
+3. **Finish.** The artist calls `finalizeSession(sessionId, finalWorkPHash, filesCid)` with the final work's
+   perceptual hash and the CID of the session's folder. At least one checkpoint is required. The Canvas then returns
+   the session key's remaining ETH to the artist.
 4. **Verify.** Verifier oracles pick up `SessionFinalized`, check the session and each submit a verdict and a reason
    (see [Verdicts](#verdicts)).
 5. **Withdraw.** At any time the artist can `withdrawSession`, marking an open or finalized session as withdrawn. The
@@ -105,11 +112,10 @@ exactly.
 A verifier oracle is an off-chain service that judges a finalized session. How it judges is up to whoever implements
 and runs it; the contract only defines how verdicts are submitted and read.
 
-The example verifier oracle in this repo ([`oracle/`](oracle/README.md), still a stub) is to do the behavioral analysis of the recorded process. It reads the
-record from the chain, fetches the raw files from IPFS, checks them against the on-chain commitments (each
-`checkpointHash`, the chain head, the Merkle root and the final work's perceptual hash) so that it analyses the data
-that was actually committed, and then analyses the process: stroke timing, pressure, speed and curvature, undo/redo,
-layer order, signs of tracing or replay.
+The example verifier oracle in this repo ([`oracle/`](oracle/README.md)) reads the record from the chain, fetches the
+raw files, checks them against the on-chain commitments so that it analyses the data that was actually committed, and
+then analyses the process. For now the check covers each `checkpointHash` and the chain head but not yet the final
+work's perceptual hash, and the analysis is a few simple rules that look for input more regular than a hand produces.
 
 A verifier then calls `submitVerdict(sessionId, verdict, reason)`, where `verdict` is `Pass`, `Fail` or `Inconclusive` and
 `reason` is a short explanation (e.g. "checkpoint 4 doesn't match its hash", "raw files unavailable", "stroke dynamics
@@ -166,9 +172,10 @@ it.
 ### Not settled yet
 - When a checkpoint is made. The Canvas offers several rules to compare, live and on recorded sessions (see
   [frontend/README.md](frontend/README.md#checkpoint-frequency)).
-- How IPFS files are pinned outside development, and whether the CID is stored separately or derived from the on-chain hash.
+- How IPFS files are pinned outside development.
 - Indexing final works by perceptual hash (as events) so similar works can be found from the chain alone.
-- The example verifier's analysis method: which behavioral signals it uses and when they add up to `Pass` or `Fail`.
+- The example verifier's analysis method beyond its first simple rules (see [oracle/README.md](oracle/README.md#analysis)):
+  speed and curvature, tracing, replay.
 - The format of `reason` (free text, or a code plus a link to a full report on IPFS).
 - How the Dashboard's list of trusted verifiers is chosen.
 - Out of scope: artist identity, and paying verifier oracles.
@@ -193,6 +200,8 @@ All configuration lives in one `.env` file in the repo root. `make up` creates i
 | `RPC_URL`, `PRIVATE_KEY`            | contract deployment | Optional; default to the local dev chain and its account   |
 | `CONTRACT_<NAME>`                   | frontend, oracle    | Proxy addresses, written by `make up`; don't edit          |
 | `ORACLE_START_BLOCK`                | oracle              | Optional; see [oracle](oracle/README.md#configuration)     |
+| `ORACLE_RETRY_INTERVAL`             | oracle              | Optional; see [oracle](oracle/README.md#configuration)     |
+| `VERIFIER_PRIVATE_KEY`              | oracle              | Optional; key the oracle signs its verdicts with           |
 
 In `compose.yaml`, each service that reads its own environment loads `.env` with `env_file`. That is how it gets the
 `CONTRACT_*` variables, which change with every new contract. Every other variable a service uses is also listed under
