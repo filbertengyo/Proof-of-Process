@@ -87,6 +87,24 @@ them with the session, but doesn't hash, upload or submit them yet: the hash nee
 - `src/paint/checkpoint.test.ts` checks the code against the shared test cases in
   [`test/data/checkpoint-vectors.json`](../test/data/checkpoint-vectors.json).
 
+## Perceptual hash
+
+When a session is finished, after its last checkpoint, `src/paint/phash.ts` computes `finalWorkPHash`: the PDQ hash
+of the composite image (all layers over white, at the log's size), so it covers exactly the committed actions. It is
+stored with the session as `finalWorkPHash`, with PDQ's quality score, until `finalizeSession` sends it.
+
+- PDQ is Meta's C++ compiled to WebAssembly, from `pdq-wasm`. Its own loader fetches the WASM from a CDN, so
+  `loadPdq()` loads the package's two files itself; Vite serves them from `node_modules` and copies them into the
+  build. The version is pinned exactly in `package.json`: another build could hash the same image slightly
+  differently.
+- The hash is written in Meta's usual hex form (the sixteen 16-bit words from last to first), the one PDQ tools and
+  databases exchange, so a copy of the work can be looked up with any of them. `pdq-wasm` returns the words the other
+  way round.
+- Finishing is refused if the image is a single colour (quality 0): its hash is rounding noise that matches every
+  plain image. A low but non-zero quality (below about 50, e.g. a few strokes on white) is allowed and kept.
+- `src/paint/phash.test.ts` checks the hashes against an independent Go port of PDQ on the same pixels, and that a
+  half-size copy of a drawing is within PDQ's usual match distance (31 bits).
+
 ## Checkpoint frequency
 
 When to make a checkpoint isn't decided yet, so the rule is a setting, chosen per session when it starts:
@@ -146,8 +164,8 @@ The Canvas uses two keys:
   `finalizeSession` and `withdrawSession` will be sent. The canvas is locked from then on, so nothing drawn while the
   transaction is pending is left out of what it commits to. Only once that succeeds is the session marked ended in
   the browser and the artist sent back to the start page; if they cancel or it fails, the canvas unlocks, nothing
-  else changes, and they stay on the page. Finishing also downloads the final image and the process log, and isn't
-  possible while the canvas is empty. Ended sessions stay stored but are never resumed, so opening `/draw` again
+  else changes, and they stay on the page. Finishing first computes the [perceptual hash](#perceptual-hash), also
+  downloads the final image and the process log, and isn't possible while the canvas is empty or a single colour. Ended sessions stay stored but are never resumed, so opening `/draw` again
   starts a new session.
 
 - **While an artist transaction is underway** (finishing, cancelling, a top-up) the page is covered by an overlay that

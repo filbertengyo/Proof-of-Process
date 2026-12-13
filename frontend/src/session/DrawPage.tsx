@@ -19,6 +19,7 @@ import {
 	CANVAS_WIDTH,
 	PaintCanvas,
 } from "#/paint/PaintCanvas.tsx";
+import { finalWorkPHash, loadPdq, type PerceptualHash } from "#/paint/phash.ts";
 import { CheckpointScheduler } from "./checkpoints.ts";
 import { GasStatus } from "./GasStatus.tsx";
 import { NewSessionForm } from "./NewSessionForm.tsx";
@@ -90,12 +91,14 @@ async function openNewSession(signer: ArtistSigner): Promise<Address> {
 }
 
 /**
- * Finalizes `session` on-chain; throws if it can't, including UserRejectedRequestError if the artist cancels. Until
- * finalizeSession is sent this only asks for the artist key. Nothing local changes until it succeeds.
+ * Finalizes `session` on-chain with the final work's perceptual hash; throws if it can't, including
+ * UserRejectedRequestError if the artist cancels. Until finalizeSession is sent this only asks for the artist key.
+ * Nothing local changes until it succeeds.
  */
 async function finalizeOnChain(
 	signer: ArtistSigner,
 	_session: StoredSession,
+	_pHash: PerceptualHash,
 	progress: (detail: string) => void,
 ): Promise<void> {
 	progress("Waiting for your artist key…");
@@ -286,10 +289,14 @@ export function DrawPage() {
 			const cp = checkpointsRef.current;
 			if (cp?.scheduler.cutAll(cp.now())) scheduleSave();
 		}
+		let pHash: PerceptualHash | undefined;
 		try {
-			if (status === "finished")
-				await finalizeOnChain(signer, session, progress);
-			else await withdrawOnChain(signer, session, progress);
+			if (status === "finished") {
+				// After the last checkpoint, so the image is exactly the committed actions.
+				progress("Hashing the final image…");
+				pHash = finalWorkPHash(await loadPdq(), loaded.doc);
+				await finalizeOnChain(signer, session, pHash, progress);
+			} else await withdrawOnChain(signer, session, progress);
 		} catch (err) {
 			setEnding(null);
 			setPending(null);
@@ -306,6 +313,7 @@ export function DrawPage() {
 		progress("Saving…");
 		stopCheckpoints();
 		endSession(session, status);
+		if (pHash) session.finalWorkPHash = pHash;
 		// Save the ended session, then stop saving so nothing makes it current again.
 		await save();
 		sessionRef.current = null;

@@ -11,6 +11,7 @@ import {
 	type ProcessLog,
 	RENDERER_VERSION,
 } from "#/paint/log.ts";
+import type { PerceptualHash } from "#/paint/phash.ts";
 
 /**
  * Where the session is in its life. Finished and cancelled are local only for now: later they are when
@@ -33,6 +34,8 @@ export interface StoredSession {
 	checkpointPolicy?: CheckpointPolicy;
 	/** Checkpoints made so far, in order. Missing in sessions saved before it was added, which have none. */
 	checkpoints?: LocalCheckpoint[];
+	/** The final work's perceptual hash, set when the session is finished (finalizeSession's finalWorkPHash). */
+	finalWorkPHash?: PerceptualHash;
 }
 
 /**
