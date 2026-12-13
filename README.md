@@ -40,7 +40,7 @@ flowchart TB
 |------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|
 | [Canvas app](frontend/README.md)                                             | Drawing app: captures the process, hashes checkpoints, sends the session's transactions                |
 | [`ProofOfProcess`](smart-contract/README.md#proof-of-process-proofofprocess) | Stores each session's checkpoint chain, final perceptual hash, Merkle root and verifiers' verdicts     |
-| IPFS (planned)                                                               | Holds the raw snapshots and stroke logs; their hashes are on-chain                                     |
+| [IPFS](#ipfs) (dev node only)                                                | Holds the raw snapshots and stroke logs; their hashes are on-chain                                     |
 | [Verifier oracle](oracle/README.md) (stub)                                   | Off-chain service that judges a finalized session and submits a verdict and a reason to the contract   |
 | Dashboard (planned)                                                          | Verifier client, separate from the Canvas: shows the record, the verdicts and their reasons            |
 
@@ -139,7 +139,7 @@ it.
 
 ### Not settled yet
 - The canonical encoding of a checkpoint (snapshot + stroke log → `checkpointHash`).
-- How IPFS files are pinned, and whether the CID is stored separately or derived from the on-chain hash.
+- How IPFS files are pinned outside development, and whether the CID is stored separately or derived from the on-chain hash.
 - Indexing final works by perceptual hash (as events) so similar works can be found from the chain alone.
 - The example verifier's analysis method: which behavioral signals it uses and when they add up to `Pass` or `Fail`.
 - The format of `reason` (free text, or a code plus a link to a full report on IPFS).
@@ -159,12 +159,13 @@ it.
 All configuration lives in one `.env` file in the repo root. `make up` creates it from
 [`.env.example`](.env.example) on first run; edit `.env`, not the example. It is git-ignored.
 
-| Variable(s)              | Used by             | Notes                                                        |
-|--------------------------|---------------------|--------------------------------------------------------------|
-| `CHAIN_URL`              | frontend            | Opened by the user's browser, so must be reachable from it   |
-| `RPC_URL`, `PRIVATE_KEY` | contract deployment | Optional; default to the local dev chain and its account     |
-| `CONTRACT_<NAME>`        | frontend, oracle    | Proxy addresses, written by `make up`; don't edit            |
-| `ORACLE_START_BLOCK`     | oracle              | Optional; see [oracle](oracle/README.md#configuration)       |
+| Variable(s)                         | Used by             | Notes                                                      |
+|-------------------------------------|---------------------|------------------------------------------------------------|
+| `CHAIN_URL`                         | frontend            | Opened by the user's browser, so must be reachable from it |
+| `IPFS_API_URL`, `IPFS_GATEWAY_URL`  | frontend            | IPFS upload API and gateway, opened by the user's browser  |
+| `RPC_URL`, `PRIVATE_KEY`            | contract deployment | Optional; default to the local dev chain and its account   |
+| `CONTRACT_<NAME>`                   | frontend, oracle    | Proxy addresses, written by `make up`; don't edit          |
+| `ORACLE_START_BLOCK`                | oracle              | Optional; see [oracle](oracle/README.md#configuration)     |
 
 In `compose.yaml`, each service that reads its own environment loads `.env` with `env_file`. That is how it gets the
 `CONTRACT_*` variables, which change with every new contract. Every other variable a service uses is also listed under
@@ -188,10 +189,29 @@ make down      # stop everything
 The contract addresses only exist once the chain is up, so start the stack with `make up` rather than
 `docker compose up`. If you edit `.env`, `make restart` recreates the services whose config changed and leaves the rest running.
 
-| Service  | Address                 |
-|----------|-------------------------|
-| Frontend | http://localhost:8080   |
-| Chain    | http://127.0.0.1:8545   |
+| Service           | Address                 |
+|-------------------|-------------------------|
+| Frontend          | http://localhost:8080   |
+| Chain             | http://127.0.0.1:8545   |
+| IPFS RPC API      | http://127.0.0.1:5001   |
+| IPFS gateway      | http://127.0.0.1:8081   |
+
+### IPFS
+The `ipfs` service is a [Kubo](https://github.com/ipfs/kubo) node for development. It runs offline: it stores and
+serves what is added to it, but never joins the public IPFS network, so nothing leaves your machine and its gateway
+doesn't fetch content it doesn't have. Its data is kept in the `ipfsdata` volume.
+
+- **RPC API** (`IPFS_API_URL`, port 5001): uploads, e.g. `POST /api/v0/add?cid-version=1`. It is an admin interface
+  (it can also unpin, change config and stop the node), so it is published on `127.0.0.1` only, and only the
+  frontend's origins (`http://localhost:8080`, `http://127.0.0.1:8080`) may call it from a browser. Other origins get
+  403.
+- **Gateway** (`IPFS_GATEWAY_URL`, port 8081 on the host, `http://ipfs:8080` inside compose): read-only,
+  `GET /ipfs/<cid>`, open to any origin. Use `127.0.0.1` rather than `localhost`: Kubo redirects `localhost` to
+  subdomain URLs (`<cid>.ipfs.localhost`).
+
+These settings are made by [`ipfs/init.d/dev-config.sh`](ipfs/init.d/dev-config.sh), which runs on every start of the
+service. A public deployment would use a pinning service or a node on the public network instead, with uploads going
+through something that authenticates them rather than an open admin API.
 
 The frontend writes the browser-facing variables to `/env.json` when its container starts, so nothing
 environment-specific is built into the image (see [frontend/README.md](frontend/README.md#runtime-configuration)).

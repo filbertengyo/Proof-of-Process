@@ -25,10 +25,12 @@ const counter = env("CONTRACT_COUNTER");
 
 The app uses these:
 
-| Variable          | Contents                                                                     |
-|-------------------|------------------------------------------------------------------------------|
-| `CHAIN_URL`       | The chain's JSON-RPC endpoint. The chain ID is read from it with `eth_chainId` |
-| `CONTRACT_<NAME>` | A contract's proxy address, written to the root `.env` by `make up`         |
+| Variable           | Contents                                                                       |
+|--------------------|--------------------------------------------------------------------------------|
+| `CHAIN_URL`        | The chain's JSON-RPC endpoint. The chain ID is read from it with `eth_chainId` |
+| `CONTRACT_<NAME>`  | A contract's proxy address, written to the root `.env` by `make up`            |
+| `IPFS_API_URL`     | IPFS RPC API for uploading a session's files (not used yet)                    |
+| `IPFS_GATEWAY_URL` | IPFS gateway for reading files back (not used yet)                             |
 
 > [!WARNING]
 > **Every** environment variable of the container is written to `env.json`, unfiltered, and `/env.json` is public:

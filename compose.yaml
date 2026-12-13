@@ -11,6 +11,8 @@ services:
     env_file: .env
     environment:
       - CHAIN_URL
+      - IPFS_API_URL
+      - IPFS_GATEWAY_URL
     volumes:
       - ./frontend:/app
       - /app/node_modules
@@ -38,5 +40,17 @@ services:
     volumes:
       - chaindata:/chaindata
 
+  ipfs:
+    image: ipfs/kubo:v0.43.2
+    restart: unless-stopped
+    command: daemon --migrate=true --offline
+    ports:
+      - "127.0.0.1:5001:5001"
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - ipfsdata:/data/ipfs
+      - ./ipfs/init.d:/container-init.d:ro
+
 volumes:
   chaindata:
+  ipfsdata:
