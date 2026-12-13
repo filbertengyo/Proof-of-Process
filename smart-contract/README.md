@@ -76,78 +76,58 @@ Use steps only when some state must start non-zero (an owner, a trusted address,
 address, so it can be passed to later contracts. To start over with a fresh proxy, remove its `CONTRACT_<NAME>` line
 from the root `.env`.
 
-## Randomness (`DrandOracle`)
-`src/DrandOracle.sol` provides verifiable randomness from [drand](https://drand.love)'s `evmnet` network. The
-[drand oracle](../oracle/drand/README.md) answers its requests.
-
-**Requesting.** `requestRandomness(callbackGasLimit)` returns a request id and the drand round assigned to it,
-`ROUND_DELAY` (2) rounds after the latest published one, so it is published 3–6 seconds later and nobody can know its
-value at request time.
-- **From a contract:** implement `IRandomnessConsumer.receiveRandomness(requestId, randomness)`, check that
-  `msg.sender` is the oracle contract, and pass a non-zero `callbackGasLimit`.
-- **Without a callback** (`callbackGasLimit` 0): wait for `RandomnessDelivered`, then read `randomnessOf(requestId)`.
-
-```solidity
-contract Lottery is IRandomnessConsumer {
-    DrandOracle immutable oracle;
-    uint256 pending;
-
-    function draw() external {
-        (pending,) = oracle.requestRandomness(500_000);
-    }
-
-    function receiveRandomness(uint256 requestId, bytes32 randomness) external {
-        require(msg.sender == address(oracle) && requestId == pending);
-        // use randomness
-    }
-}
-```
-
-**Fulfilling.** Anyone can call `fulfill(round, signature, requestIds)` or `verifyRound(round, signature)`. The
-contract checks the BLS signature against evmnet's public key with
-[randa-mu/bls-solidity](https://github.com/randa-mu/bls-solidity) (pinned in `lib/`; experimental and unaudited by
-its authors), so a submitter can't fake randomness. A round's randomness is `sha256(signature)`, the same value
-drand's API reports. Verifying a round costs about 200k gas.
-
-**Callbacks** run with exactly the gas their request asked for. One that reverts or runs out of gas doesn't block the
-round: `RandomnessDelivered` reports `success = false`, the value stays readable with `randomnessOf()`, and the request
-can't be retried, so size the limit generously (see [Gas on the dev chain](#gas-on-the-dev-chain)).
-
 ## Proof of process (`ProofOfProcess`)
-`src/ProofOfProcess.sol` records how a digital artwork was made as a chain of checkpoint hashes. Only hashes go
-on-chain; the snapshots and stroke logs stay off-chain, and the hashes show whether they were changed. The contract
-proves the integrity, order and timing of what was recorded. It doesn't prove a human made the work: that judgment is
-made off-chain.
+`src/ProofOfProcess.sol` records how a digital artwork was made as a chain of checkpoint hashes, and the verdicts
+off-chain verifiers give on it. Only hashes go on-chain; the snapshots and stroke logs stay off-chain, and the hashes
+show whether they were changed. The contract proves the integrity and order of what was recorded, and when each
+checkpoint was committed: the timestamp of the block it landed in. It doesn't prove a checkpoint wasn't made earlier,
+or that a human made the work: those judgments are made off-chain.
 
-It has no admin. Anyone can open a session. Each session has two keys:
+It has no admin. Anyone can open a session or submit a verdict. Each session has two keys:
 - the **artist** (`msg.sender` at `openSession`), who finalizes or withdraws it;
 - the **session key**, named by the artist at `openSession`, which alone submits its checkpoints. It's meant to be a
   key the client generates for the session, so checkpoints can be sent while the artist draws without the artist's own
   key (or a wallet confirmation for each one). It may be the artist's address.
 
-The only privileged key is the one that owns the proxy and can upgrade it.
+The only privileged key is the one that owns the proxy and can upgrade it. The contract has no setup steps.
 
 **Flow.** Session ids run from 1 to `sessionCount`.
 1. `openSession(sessionKey)` returns a new session id. It is `payable`: any ETH sent goes straight to `sessionKey`
    to pay for the checkpoints' gas, so one artist transaction both opens and funds the session.
-2. `submitCheckpoint(sessionId, checkpointHash, prevHead, round, signature)`, sent by the session key, appends a
-   checkpoint and returns the new head, `keccak256(abi.encode(prevHead, checkpointHash, round))`. The first
-   `prevHead` is zero.
+2. `submitCheckpoint(sessionId, checkpointHash, prevHead)`, sent by the session key, appends a checkpoint and returns
+   the new head, `keccak256(abi.encode(prevHead, checkpointHash))`. The first `prevHead` is zero.
 3. `finalizeSession(sessionId, finalWorkPHash, merkleRoot)` closes a session that has at least one checkpoint. It
    stores the final work's perceptual hash and the Merkle root of the session's off-chain data.
-4. `withdrawSession(sessionId)` lets the artist mark an open or finalized session as withdrawn. The record stays.
+4. Verifiers see `SessionFinalized`, judge the session, and call `submitVerdict(sessionId, verdict, reason)`.
+5. `withdrawSession(sessionId)` lets the artist mark an open or finalized session as withdrawn. The record and its
+   verdicts stay.
 
 `verifyWork(sessionId)` returns the whole record, and the events (`SessionOpened`, `CheckpointSubmitted`,
 `SessionFinalized`, `SessionWithdrawn`) carry everything needed to rebuild a session's chain.
 
 **Checkpoint rules.**
+- Only the session key can submit, and only while the session is open. `checkpointHash` can't be zero.
 - `prevHead` must equal the session's `chainHead`, so checkpoints can't be reordered, swapped or dropped.
-- `round` must be later than the session's previous checkpoint and at most `MAX_ROUND_AGE` (20 rounds, 60 s) behind
-  the latest round drand has published (`DrandOracle.currentRound()`). The checkpoint therefore landed on-chain soon
-  after that round.
-- `signature` is drand's signature for `round`, fetched from drand's API (`/public/<round>`, any evmnet relay). The
-  contract passes it to `DrandOracle.verifyRound`, which checks it on-chain and stores the round. That costs about
-  200k gas the first time a round is used; later uses of the round skip the check, and `signature` can be empty.
-  Anyone can re-check the signatures from DrandOracle's `RoundVerified` events.
-- The contract can't see what was hashed. For the checkpoint to provably not exist before `round`, the client must
-  include the round's randomness (`sha256(signature)`) in the data it hashes into `checkpointHash`.
+- The contract can't see what was hashed; a verifier checks the off-chain files against `checkpointHash`.
+
+**Verdicts.** A verifier is any address that judges finalized sessions, typically an oracle service that fetches the
+session's files, checks them against the on-chain hashes and analyses the process. How it judges is up to it; the
+contract only records the result.
+- `submitVerdict(sessionId, verdict, reason)`: `verdict` is `Pass`, `Fail` or `Inconclusive` (`None` is rejected), and
+  `reason` a short explanation, e.g. "checkpoint 4 does not match its hash" or "raw files unavailable". Keep it short:
+  it is stored, so gas grows with its length. Put full reports off-chain and link them.
+- Only `Finalized` sessions accept verdicts. Once a session is `Withdrawn` no new verdicts are accepted, but the
+  existing ones stay readable.
+- Each verifier has one verdict per session. Submitting again replaces it (e.g. `Inconclusive` while the files were
+  missing, then `Pass` once they appear); every version stays in the `VerdictSubmitted` events.
+- `verdictsOf(sessionId)` returns each verifier's latest verdict (`verifier`, `verdict`, `timestamp`, `reason`), in
+  the order verifiers first gave one. `verdictCounts(sessionId)` returns how many verifiers currently give each
+  verdict.
+- Verdicts never change anything: not the session's status, nor what its artist or session key can do.
+- Anyone can submit verdicts from many addresses, so the counts are only a summary. Clients should show who gave each
+  verdict and let the user choose which verifiers to trust.
+
+**Gas** (`forge test --gas-report`, execution only, without the 21k base cost or the proxy): `openSession` ~70k,
+`submitCheckpoint` ~32k for the first checkpoint and ~15k after, `finalizeSession` ~77k, `submitVerdict` ~100k–150k
+for a new verdict depending on `reason`. The dev chain charges more for storage (see
+[Gas on the dev chain](#gas-on-the-dev-chain)).

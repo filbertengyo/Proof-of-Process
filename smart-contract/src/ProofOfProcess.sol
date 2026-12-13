@@ -2,15 +2,15 @@
 pragma solidity ^0.8.13;
 
 import {Address} from "@openzeppelin/contracts/utils/Address.sol";
-import {DrandOracle} from "./DrandOracle.sol";
 import {Upgradeable} from "./Upgradeable.sol";
 
-/// Records the process behind a digital artwork as a chain of checkpoint hashes, each time-bounded by a drand round
-/// whose signature is verified on-chain; see smart-contract/README.md.
+/// Records the process behind a digital artwork as a chain of checkpoint hashes, and the verdicts that off-chain
+/// verifiers give on finished sessions; see smart-contract/README.md.
 ///
-/// The contract has no admin: anyone can open sessions. A session's artist names a session key when opening it; only
-/// that key can submit checkpoints, and only the artist can finalize or withdraw the session. It guarantees the
-/// integrity, order and time bounds of what was recorded, not that a human made the work.
+/// The contract has no admin: anyone can open sessions or submit verdicts. A session's artist names a session key when
+/// opening it; only that key can submit checkpoints, and only the artist can finalize or withdraw the session. It
+/// guarantees the integrity and order of what was recorded, and the block each checkpoint was committed in, not that a
+/// human made the work. Verdicts are stored and counted but never acted on.
 contract ProofOfProcess is Upgradeable {
     enum SessionStatus {
         None,
@@ -19,36 +19,51 @@ contract ProofOfProcess is Upgradeable {
         Withdrawn
     }
 
+    enum Verdict {
+        None,
+        Pass,
+        Fail,
+        Inconclusive
+    }
+
+    /// Fields are ordered so that submitCheckpoint touches only the second slot and chainHead.
     struct Session {
         address artist;
-        SessionStatus status;
         uint64 startedAt;
-        uint64 finalizedAt;
+        /// The only address that can submit checkpoints.
+        address sessionKey;
+        SessionStatus status;
         uint64 checkpointCount;
-        /// Round of the latest checkpoint; each checkpoint must use a later round.
-        uint64 lastRound;
-        /// keccak256(abi.encode(prevHead, checkpointHash, round)) over all checkpoints, starting from zero.
+        uint64 finalizedAt;
+        /// keccak256(abi.encode(prevHead, checkpointHash)) over all checkpoints, starting from zero.
         bytes32 chainHead;
         bytes32 finalWorkPHash;
         bytes32 merkleRoot;
-        /// The only address that can submit checkpoints. Last, so records stored before it was added keep their layout.
-        address sessionKey;
     }
 
-    /// How many rounds (3 s each) a checkpoint's round may lag behind the latest one drand has published.
-    uint64 public constant MAX_ROUND_AGE = 20;
+    /// A verifier's latest verdict on a session.
+    struct VerdictRecord {
+        address verifier;
+        Verdict verdict;
+        uint64 timestamp;
+        string reason;
+    }
 
-    DrandOracle public drand;
     /// Number of sessions opened; session ids run from 1 to sessionCount.
     uint256 public sessionCount;
-    mapping(uint256 => Session) internal _sessions;
+    mapping(uint256 sessionId => Session) internal _sessions;
+    /// Each verifier's latest verdict, in the order verifiers first submitted one.
+    mapping(uint256 sessionId => VerdictRecord[]) internal _verdicts;
+    /// 1 + a verifier's position in _verdicts[sessionId], or 0 if it has given no verdict.
+    mapping(uint256 sessionId => mapping(address verifier => uint256)) internal _verdictSlot;
+    /// Current verdicts per kind, indexed by Verdict.
+    mapping(uint256 sessionId => uint256[4]) internal _verdictCounts;
 
     event SessionOpened(uint256 indexed sessionId, address indexed artist, address indexed sessionKey);
-    event CheckpointSubmitted(
-        uint256 indexed sessionId, uint64 index, bytes32 checkpointHash, uint64 round, bytes32 chainHead
-    );
+    event CheckpointSubmitted(uint256 indexed sessionId, uint64 index, bytes32 checkpointHash, bytes32 chainHead);
     event SessionFinalized(uint256 indexed sessionId, bytes32 finalWorkPHash, bytes32 merkleRoot);
     event SessionWithdrawn(uint256 indexed sessionId);
+    event VerdictSubmitted(uint256 indexed sessionId, address indexed verifier, Verdict verdict, string reason);
 
     error ZeroAddress();
     error UnknownSession(uint256 sessionId);
@@ -57,15 +72,8 @@ contract ProofOfProcess is Upgradeable {
     error WrongStatus(uint256 sessionId, SessionStatus status);
     error EmptyHash();
     error ChainHeadMismatch(bytes32 expected, bytes32 given);
-    error StaleRound(uint64 round, uint64 lastRound);
-    error RoundTooOld(uint64 round, uint64 currentRound);
     error NoCheckpoints(uint256 sessionId);
-
-    /// Step 1.
-    function initialize(DrandOracle drand_) external reinitializer(1) {
-        if (address(drand_) == address(0)) revert ZeroAddress();
-        drand = drand_;
-    }
+    error EmptyVerdict();
 
     /// Opens a session with the caller as its artist. `sessionKey` is the address that will submit its checkpoints,
     /// typically a key the client generates for this session so the artist's own key isn't needed while drawing. It
@@ -75,9 +83,9 @@ contract ProofOfProcess is Upgradeable {
         sessionId = ++sessionCount;
         Session storage s = _sessions[sessionId];
         s.artist = msg.sender;
+        s.startedAt = _now();
         s.sessionKey = sessionKey;
         s.status = SessionStatus.Open;
-        s.startedAt = _now();
         emit SessionOpened(sessionId, msg.sender, sessionKey);
         // Only the caller's own ETH, to the address the caller chose.
         // forge-lint: disable-next-line(arbitrary-send-eth)
@@ -85,41 +93,27 @@ contract ProofOfProcess is Upgradeable {
     }
 
     /// Appends a checkpoint to an open session; only the session's key can call it. `prevHead` must be the session's
-    /// current chainHead, so checkpoints can't be reordered or dropped. `round` must be later than the session's last
-    /// checkpoint and at most MAX_ROUND_AGE rounds old; `signature` is drand's signature of it, verified by the
-    /// DrandOracle (ignored if the round was verified before). To show the checkpoint wasn't made before the round,
-    /// put the round's randomness in the data hashed into `checkpointHash`.
-    function submitCheckpoint(
-        uint256 sessionId,
-        bytes32 checkpointHash,
-        bytes32 prevHead,
-        uint64 round,
-        bytes calldata signature
-    ) external returns (bytes32 newHead) {
+    /// current chainHead, so checkpoints can't be reordered or dropped. The block it lands in shows the checkpoint
+    /// existed by then.
+    function submitCheckpoint(uint256 sessionId, bytes32 checkpointHash, bytes32 prevHead)
+        external
+        returns (bytes32 newHead)
+    {
         Session storage s = _session(sessionId);
         if (s.sessionKey != msg.sender) revert NotSessionKey(sessionId);
         if (s.status != SessionStatus.Open) revert WrongStatus(sessionId, s.status);
         if (checkpointHash == 0) revert EmptyHash();
         if (prevHead != s.chainHead) revert ChainHeadMismatch(s.chainHead, prevHead);
-        if (round <= s.lastRound) revert StaleRound(round, s.lastRound);
-        uint64 current = drand.currentRound();
-        if (round + MAX_ROUND_AGE < current) revert RoundTooOld(round, current);
 
-        // Reverts unless the signature is drand's for this round. The oracle is a fixed, trusted contract.
-        // forge-lint: disable-next-line(unused-return)
-        drand.verifyRound(round, signature);
-
-        newHead = keccak256(abi.encode(prevHead, checkpointHash, round));
+        newHead = keccak256(abi.encode(prevHead, checkpointHash));
         uint64 index = s.checkpointCount;
         s.chainHead = newHead;
-        s.lastRound = round;
         s.checkpointCount = index + 1;
-        // forge-lint: disable-next-line(reentrancy-events)
-        emit CheckpointSubmitted(sessionId, index, checkpointHash, round, newHead);
+        emit CheckpointSubmitted(sessionId, index, checkpointHash, newHead);
     }
 
     /// Closes a session with at least one checkpoint, binding the final work's perceptual hash and the Merkle root of
-    /// the session's off-chain data.
+    /// the session's off-chain data. SessionFinalized is also the request for verifiers to judge it.
     function finalizeSession(uint256 sessionId, bytes32 finalWorkPHash, bytes32 merkleRoot) external {
         Session storage s = _artistSession(sessionId, SessionStatus.Open);
         if (s.checkpointCount == 0) revert NoCheckpoints(sessionId);
@@ -132,7 +126,7 @@ contract ProofOfProcess is Upgradeable {
         emit SessionFinalized(sessionId, finalWorkPHash, merkleRoot);
     }
 
-    /// Marks an open or finalized session as withdrawn by its artist. Its record stays readable.
+    /// Marks an open or finalized session as withdrawn by its artist. Its record and verdicts stay readable.
     function withdrawSession(uint256 sessionId) external {
         Session storage s = _session(sessionId);
         if (s.artist != msg.sender) revert NotSessionArtist(sessionId);
@@ -141,9 +135,50 @@ contract ProofOfProcess is Upgradeable {
         emit SessionWithdrawn(sessionId);
     }
 
+    /// Records the caller's verdict on a finalized session, replacing any verdict it gave before. Anyone can be a
+    /// verifier; how they reach the verdict is up to them, and `reason` should say why, briefly. The contract only
+    /// stores and counts verdicts: they don't change the session or anything else it checks.
+    function submitVerdict(uint256 sessionId, Verdict verdict, string calldata reason) external {
+        Session storage s = _session(sessionId);
+        if (s.status != SessionStatus.Finalized) revert WrongStatus(sessionId, s.status);
+        if (verdict == Verdict.None) revert EmptyVerdict();
+
+        uint256[4] storage counts = _verdictCounts[sessionId];
+        uint256 slot = _verdictSlot[sessionId][msg.sender];
+        VerdictRecord storage v;
+        if (slot == 0) {
+            v = _verdicts[sessionId].push();
+            v.verifier = msg.sender;
+            _verdictSlot[sessionId][msg.sender] = _verdicts[sessionId].length;
+        } else {
+            v = _verdicts[sessionId][slot - 1];
+            counts[uint8(v.verdict)]--;
+        }
+        counts[uint8(verdict)]++;
+        v.verdict = verdict;
+        v.timestamp = _now();
+        v.reason = reason;
+        emit VerdictSubmitted(sessionId, msg.sender, verdict, reason);
+    }
+
     /// The full record of a session; reverts for unknown ids.
     function verifyWork(uint256 sessionId) external view returns (Session memory) {
         return _session(sessionId);
+    }
+
+    /// Each verifier's latest verdict on a session, in the order verifiers first gave one; reverts for unknown ids.
+    /// Earlier verdicts a verifier replaced are in its VerdictSubmitted events.
+    function verdictsOf(uint256 sessionId) external view returns (VerdictRecord[] memory) {
+        _session(sessionId);
+        return _verdicts[sessionId];
+    }
+
+    /// How many verifiers currently give each verdict on a session; reverts for unknown ids. Anyone can submit from
+    /// many addresses, so this is only a summary: what a verdict is worth depends on who gave it.
+    function verdictCounts(uint256 sessionId) external view returns (uint256 pass, uint256 fail, uint256 inconclusive) {
+        _session(sessionId);
+        uint256[4] storage counts = _verdictCounts[sessionId];
+        return (counts[uint8(Verdict.Pass)], counts[uint8(Verdict.Fail)], counts[uint8(Verdict.Inconclusive)]);
     }
 
     function _session(uint256 sessionId) internal view returns (Session storage s) {

@@ -7,7 +7,6 @@ import {ITransparentUpgradeableProxy} from "@openzeppelin/contracts/proxy/transp
 import {Upgradeable} from "../src/Upgradeable.sol";
 import {Proxy} from "../src/Proxy.sol";
 import {Counter} from "../src/Counter.sol";
-import {DrandOracle} from "../src/DrandOracle.sol";
 import {ProofOfProcess} from "../src/ProofOfProcess.sol";
 
 contract DeployScript is Script {
@@ -26,9 +25,6 @@ contract DeployScript is Script {
 
         // Contracts start here
         deploy("Counter", type(Counter).creationCode);
-        address drand = deploy("DrandOracle", type(DrandOracle).creationCode);
-
-        step(abi.encodeCall(ProofOfProcess.initialize, (DrandOracle(drand)))); // 1
         deploy("ProofOfProcess", type(ProofOfProcess).creationCode);
         // Contracts end here
 

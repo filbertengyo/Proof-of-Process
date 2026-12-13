@@ -2,40 +2,24 @@
 pragma solidity ^0.8.13;
 
 import {Test} from "forge-std/Test.sol";
-import {DrandOracle} from "../src/DrandOracle.sol";
 import {ProofOfProcess} from "../src/ProofOfProcess.sol";
 import {Proxy} from "../src/Proxy.sol";
 
 contract ProofOfProcessTest is Test {
-    // Real evmnet rounds, from https://api.drand.sh/<CHAIN_HASH>/public/<round>
-    uint64 constant ROUND_A = 1000;
-    bytes constant SIG_A =
-        hex"06fd5996329504d3a56b482d9222bf7205857d0a9559ddd216ca31a286f6a8cc0a120f021aac2f13553fb164f62bc3a5ca32c76dea88a777b39bcf3cac5fdbd6";
-    uint64 constant ROUND_B = 1001;
-    bytes constant SIG_B =
-        hex"037ca0c482675da24ec2efed381ac9ac103ebfe834c798b0b8234828b309dc7704cafa24b93010156482236fed83576883f9fb15e7175216ed8d206e3e323d4c";
-
     bytes32 constant CP1 = keccak256("checkpoint 1");
     bytes32 constant CP2 = keccak256("checkpoint 2");
     bytes32 constant PHASH = keccak256("phash");
     bytes32 constant ROOT = keccak256("root");
 
-    DrandOracle drand;
     ProofOfProcess pop;
     address artist = makeAddr("artist");
     address sessionKey = makeAddr("sessionKey");
     address stranger = makeAddr("stranger");
+    address verifier = makeAddr("verifier");
+    address verifier2 = makeAddr("verifier2");
 
     function setUp() public {
-        drand = DrandOracle(address(new Proxy(address(new DrandOracle()), address(this), "")));
-        pop = ProofOfProcess(
-            address(
-                new Proxy(
-                    address(new ProofOfProcess()), address(this), abi.encodeCall(ProofOfProcess.initialize, (drand))
-                )
-            )
-        );
-        vm.warp(drand.roundTime(ROUND_B));
+        pop = ProofOfProcess(address(new Proxy(address(new ProofOfProcess()), address(this), "")));
     }
 
     function open() internal returns (uint256 id) {
@@ -43,35 +27,39 @@ contract ProofOfProcessTest is Test {
         id = pop.openSession(sessionKey);
     }
 
-    function submit(uint256 id, bytes32 cp, bytes32 prev, uint64 round, bytes memory sig) internal returns (bytes32) {
+    function submit(uint256 id, bytes32 cp, bytes32 prev) internal returns (bytes32) {
         vm.prank(sessionKey);
-        return pop.submitCheckpoint(id, cp, prev, round, sig);
+        return pop.submitCheckpoint(id, cp, prev);
     }
 
-    function head(bytes32 prev, bytes32 cp, uint64 round) internal pure returns (bytes32) {
-        return keccak256(abi.encode(prev, cp, round));
+    function head(bytes32 prev, bytes32 cp) internal pure returns (bytes32) {
+        return keccak256(abi.encode(prev, cp));
     }
 
-    /// An open session with checkpoints at ROUND_A and ROUND_B.
+    /// An open session with two checkpoints.
     function twoCheckpoints() internal returns (uint256 id, bytes32 h2) {
         id = open();
-        bytes32 h1 = submit(id, CP1, 0, ROUND_A, SIG_A);
-        h2 = submit(id, CP2, h1, ROUND_B, SIG_B);
+        bytes32 h1 = submit(id, CP1, 0);
+        h2 = submit(id, CP2, h1);
     }
 
-    function test_Initialize() public view {
-        assertEq(address(pop.drand()), address(drand));
+    /// A finalized session with two checkpoints.
+    function finalized() internal returns (uint256 id) {
+        (id,) = twoCheckpoints();
+        vm.prank(artist);
+        pop.finalizeSession(id, PHASH, ROOT);
     }
 
-    function test_Initialize_OnlyOnce() public {
-        vm.expectRevert();
-        pop.initialize(drand);
+    function judge(address who, uint256 id, ProofOfProcess.Verdict verdict, string memory reason) internal {
+        vm.prank(who);
+        pop.submitVerdict(id, verdict, reason);
     }
 
-    function test_Initialize_RejectsZero() public {
-        address impl = address(new ProofOfProcess());
-        vm.expectRevert(ProofOfProcess.ZeroAddress.selector);
-        new Proxy(impl, address(this), abi.encodeCall(ProofOfProcess.initialize, (DrandOracle(address(0)))));
+    function assertCounts(uint256 id, uint256 pass, uint256 fail, uint256 inconclusive) internal view {
+        (uint256 p, uint256 f, uint256 i) = pop.verdictCounts(id);
+        assertEq(p, pass, "pass");
+        assertEq(f, fail, "fail");
+        assertEq(i, inconclusive, "inconclusive");
     }
 
     function test_OpenSession() public {
@@ -123,7 +111,7 @@ contract ProofOfProcessTest is Test {
         vm.prank(artist);
         uint256 id = pop.openSession(artist);
         vm.prank(artist);
-        pop.submitCheckpoint(id, CP1, 0, ROUND_A, SIG_A);
+        pop.submitCheckpoint(id, CP1, 0);
         assertEq(pop.verifyWork(id).checkpointCount, 1);
     }
 
@@ -131,84 +119,36 @@ contract ProofOfProcessTest is Test {
         uint256 id = open();
 
         vm.expectEmit(address(pop));
-        emit ProofOfProcess.CheckpointSubmitted(id, 0, CP1, ROUND_A, head(0, CP1, ROUND_A));
-        bytes32 h1 = submit(id, CP1, 0, ROUND_A, SIG_A);
-        assertEq(h1, head(0, CP1, ROUND_A));
+        emit ProofOfProcess.CheckpointSubmitted(id, 0, CP1, head(0, CP1));
+        bytes32 h1 = submit(id, CP1, 0);
+        assertEq(h1, head(0, CP1));
 
-        bytes32 h2 = submit(id, CP2, h1, ROUND_B, SIG_B);
-        assertEq(h2, head(h1, CP2, ROUND_B));
+        bytes32 h2 = submit(id, CP2, h1);
+        assertEq(h2, head(h1, CP2));
 
         ProofOfProcess.Session memory s = pop.verifyWork(id);
         assertEq(s.chainHead, h2);
         assertEq(s.checkpointCount, 2);
-        assertEq(s.lastRound, ROUND_B);
-    }
-
-    function test_Submit_VerifiesRoundInOracle() public {
-        uint256 id = open();
-        submit(id, CP1, 0, ROUND_A, SIG_A);
-        assertEq(drand.roundRandomness(ROUND_A), sha256(SIG_A));
-    }
-
-    function test_Submit_AcceptsAlreadyVerifiedRoundWithoutSignature() public {
-        drand.verifyRound(ROUND_A, SIG_A);
-        uint256 id = open();
-        submit(id, CP1, 0, ROUND_A, "");
-        assertEq(pop.verifyWork(id).checkpointCount, 1);
-    }
-
-    function test_Submit_RejectsBadSignature() public {
-        uint256 id = open();
-        vm.expectRevert(abi.encodeWithSelector(DrandOracle.InvalidSignature.selector, ROUND_A));
-        submit(id, CP1, 0, ROUND_A, SIG_B);
-    }
-
-    function test_Submit_RejectsFutureRound() public {
-        // No valid signature exists for a round drand hasn't published.
-        uint256 id = open();
-        vm.expectRevert(abi.encodeWithSelector(DrandOracle.InvalidSignature.selector, ROUND_B + 1));
-        submit(id, CP1, 0, ROUND_B + 1, SIG_B);
-    }
-
-    function test_Submit_RejectsStaleRound() public {
-        uint256 id = open();
-        bytes32 h1 = submit(id, CP1, 0, ROUND_B, SIG_B);
-        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.StaleRound.selector, ROUND_A, ROUND_B));
-        submit(id, CP2, h1, ROUND_A, SIG_A);
-        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.StaleRound.selector, ROUND_B, ROUND_B));
-        submit(id, CP2, h1, ROUND_B, SIG_B);
-    }
-
-    function test_Submit_RoundAgeLimit() public {
-        uint64 maxAge = pop.MAX_ROUND_AGE();
-        uint256 id = open();
-
-        vm.warp(drand.roundTime(ROUND_A + maxAge));
-        bytes32 h1 = submit(id, CP1, 0, ROUND_A, SIG_A);
-
-        vm.warp(drand.roundTime(ROUND_B + maxAge + 1));
-        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.RoundTooOld.selector, ROUND_B, ROUND_B + maxAge + 1));
-        submit(id, CP2, h1, ROUND_B, SIG_B);
     }
 
     function test_Submit_RejectsWrongPrevHead() public {
         uint256 id = open();
-        bytes32 h1 = submit(id, CP1, 0, ROUND_A, SIG_A);
+        bytes32 h1 = submit(id, CP1, 0);
         vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.ChainHeadMismatch.selector, h1, bytes32(0)));
-        submit(id, CP2, 0, ROUND_B, SIG_B);
+        submit(id, CP2, 0);
     }
 
     function test_Submit_RejectsEmptyHash() public {
         uint256 id = open();
         vm.expectRevert(ProofOfProcess.EmptyHash.selector);
-        submit(id, 0, 0, ROUND_A, SIG_A);
+        submit(id, 0, 0);
     }
 
     function test_Submit_RejectsOtherSender() public {
         uint256 id = open();
         vm.prank(stranger);
         vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.NotSessionKey.selector, id));
-        pop.submitCheckpoint(id, CP1, 0, ROUND_A, SIG_A);
+        pop.submitCheckpoint(id, CP1, 0);
     }
 
     function test_Submit_RejectsArtist() public {
@@ -216,7 +156,7 @@ contract ProofOfProcessTest is Test {
         uint256 id = open();
         vm.prank(artist);
         vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.NotSessionKey.selector, id));
-        pop.submitCheckpoint(id, CP1, 0, ROUND_A, SIG_A);
+        pop.submitCheckpoint(id, CP1, 0);
     }
 
     function test_Submit_RejectsAnotherSessionsKey() public {
@@ -226,12 +166,12 @@ contract ProofOfProcessTest is Test {
         pop.openSession(otherKey);
         vm.prank(otherKey);
         vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.NotSessionKey.selector, id));
-        pop.submitCheckpoint(id, CP1, 0, ROUND_A, SIG_A);
+        pop.submitCheckpoint(id, CP1, 0);
     }
 
     function test_Submit_RejectsUnknownSession() public {
         vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.UnknownSession.selector, 7));
-        submit(7, CP1, 0, ROUND_A, SIG_A);
+        submit(7, CP1, 0);
     }
 
     function test_Submit_RejectsFinalizedSession() public {
@@ -241,7 +181,7 @@ contract ProofOfProcessTest is Test {
         vm.expectRevert(
             abi.encodeWithSelector(ProofOfProcess.WrongStatus.selector, id, ProofOfProcess.SessionStatus.Finalized)
         );
-        submit(id, CP1, h2, ROUND_B + 1, SIG_B);
+        submit(id, CP1, h2);
     }
 
     function test_Finalize() public {
@@ -349,11 +289,158 @@ contract ProofOfProcessTest is Test {
         vm.expectRevert(
             abi.encodeWithSelector(ProofOfProcess.WrongStatus.selector, id, ProofOfProcess.SessionStatus.Withdrawn)
         );
-        submit(id, CP1, 0, ROUND_A, SIG_A);
+        submit(id, CP1, 0);
     }
 
     function test_VerifyWork_RejectsUnknown() public {
         vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.UnknownSession.selector, 0));
         pop.verifyWork(0);
+    }
+
+    function test_Submit_SameHashTwiceGivesNewHead() public {
+        uint256 id = open();
+        bytes32 h1 = submit(id, CP1, 0);
+        bytes32 h2 = submit(id, CP1, h1);
+        assertTrue(h1 != h2);
+        assertEq(pop.verifyWork(id).checkpointCount, 2);
+    }
+
+    function test_Verdict() public {
+        uint256 id = finalized();
+        vm.warp(vm.getBlockTimestamp() + 10);
+
+        vm.expectEmit(address(pop));
+        emit ProofOfProcess.VerdictSubmitted(id, verifier, ProofOfProcess.Verdict.Pass, "looks hand-drawn");
+        judge(verifier, id, ProofOfProcess.Verdict.Pass, "looks hand-drawn");
+        judge(verifier2, id, ProofOfProcess.Verdict.Fail, "checkpoint 4 does not match its hash");
+
+        ProofOfProcess.VerdictRecord[] memory v = pop.verdictsOf(id);
+        assertEq(v.length, 2);
+        assertEq(v[0].verifier, verifier);
+        assertEq(uint8(v[0].verdict), uint8(ProofOfProcess.Verdict.Pass));
+        assertEq(v[0].reason, "looks hand-drawn");
+        assertEq(v[0].timestamp, vm.getBlockTimestamp());
+        assertEq(v[1].verifier, verifier2);
+        assertEq(uint8(v[1].verdict), uint8(ProofOfProcess.Verdict.Fail));
+        assertCounts(id, 1, 1, 0);
+    }
+
+    function test_Verdict_ReplaceUpdatesCounts() public {
+        uint256 id = finalized();
+        judge(verifier, id, ProofOfProcess.Verdict.Inconclusive, "raw files unavailable");
+        judge(verifier2, id, ProofOfProcess.Verdict.Pass, "ok");
+        assertCounts(id, 1, 0, 1);
+
+        vm.warp(vm.getBlockTimestamp() + 60);
+        vm.expectEmit(address(pop));
+        emit ProofOfProcess.VerdictSubmitted(id, verifier, ProofOfProcess.Verdict.Fail, "replay detected");
+        judge(verifier, id, ProofOfProcess.Verdict.Fail, "replay detected");
+        assertCounts(id, 1, 1, 0);
+
+        ProofOfProcess.VerdictRecord[] memory v = pop.verdictsOf(id);
+        assertEq(v.length, 2);
+        assertEq(v[0].verifier, verifier);
+        assertEq(uint8(v[0].verdict), uint8(ProofOfProcess.Verdict.Fail));
+        assertEq(v[0].reason, "replay detected");
+        assertEq(v[0].timestamp, vm.getBlockTimestamp());
+
+        // Giving the same verdict again changes nothing in the counts.
+        judge(verifier, id, ProofOfProcess.Verdict.Fail, "replay detected, again");
+        assertCounts(id, 1, 1, 0);
+        assertEq(pop.verdictsOf(id)[0].reason, "replay detected, again");
+    }
+
+    function test_Verdict_OnlyOwnIsReplaced() public {
+        uint256 id = finalized();
+        judge(verifier, id, ProofOfProcess.Verdict.Pass, "ok");
+        judge(verifier2, id, ProofOfProcess.Verdict.Fail, "bad");
+        judge(verifier2, id, ProofOfProcess.Verdict.Inconclusive, "unsure");
+
+        ProofOfProcess.VerdictRecord[] memory v = pop.verdictsOf(id);
+        assertEq(v[0].verifier, verifier);
+        assertEq(uint8(v[0].verdict), uint8(ProofOfProcess.Verdict.Pass));
+        assertEq(v[0].reason, "ok");
+        assertCounts(id, 1, 0, 1);
+    }
+
+    function test_Verdict_PerSession() public {
+        uint256 a = finalized();
+        uint256 b = finalized();
+        judge(verifier, a, ProofOfProcess.Verdict.Pass, "ok");
+        judge(verifier, b, ProofOfProcess.Verdict.Fail, "bad");
+        assertCounts(a, 1, 0, 0);
+        assertCounts(b, 0, 1, 0);
+        assertEq(pop.verdictsOf(a).length, 1);
+        assertEq(pop.verdictsOf(b).length, 1);
+    }
+
+    function test_Verdict_AnyoneCanJudge() public {
+        // No list of approved verifiers: even the session's own keys can submit one.
+        uint256 id = finalized();
+        judge(artist, id, ProofOfProcess.Verdict.Pass, "mine");
+        judge(sessionKey, id, ProofOfProcess.Verdict.Pass, "also mine");
+        assertCounts(id, 2, 0, 0);
+    }
+
+    function test_Verdict_RejectsNone() public {
+        uint256 id = finalized();
+        vm.expectRevert(ProofOfProcess.EmptyVerdict.selector);
+        judge(verifier, id, ProofOfProcess.Verdict.None, "");
+    }
+
+    function test_Verdict_RejectsOpenSession() public {
+        (uint256 id,) = twoCheckpoints();
+        vm.expectRevert(
+            abi.encodeWithSelector(ProofOfProcess.WrongStatus.selector, id, ProofOfProcess.SessionStatus.Open)
+        );
+        judge(verifier, id, ProofOfProcess.Verdict.Pass, "ok");
+    }
+
+    function test_Verdict_RejectsUnknownSession() public {
+        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.UnknownSession.selector, 7));
+        judge(verifier, 7, ProofOfProcess.Verdict.Pass, "ok");
+        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.UnknownSession.selector, 7));
+        pop.verdictsOf(7);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.UnknownSession.selector, 7));
+        pop.verdictCounts(7);
+    }
+
+    function test_Verdict_WithdrawnKeepsOldButRejectsNew() public {
+        uint256 id = finalized();
+        judge(verifier, id, ProofOfProcess.Verdict.Pass, "ok");
+        vm.prank(artist);
+        pop.withdrawSession(id);
+
+        vm.expectRevert(
+            abi.encodeWithSelector(ProofOfProcess.WrongStatus.selector, id, ProofOfProcess.SessionStatus.Withdrawn)
+        );
+        judge(verifier, id, ProofOfProcess.Verdict.Fail, "changed my mind");
+        vm.expectRevert(
+            abi.encodeWithSelector(ProofOfProcess.WrongStatus.selector, id, ProofOfProcess.SessionStatus.Withdrawn)
+        );
+        judge(verifier2, id, ProofOfProcess.Verdict.Fail, "late");
+
+        ProofOfProcess.VerdictRecord[] memory v = pop.verdictsOf(id);
+        assertEq(v.length, 1);
+        assertEq(uint8(v[0].verdict), uint8(ProofOfProcess.Verdict.Pass));
+        assertCounts(id, 1, 0, 0);
+    }
+
+    function test_Verdict_DoesNotChangeSession() public {
+        uint256 id = finalized();
+        ProofOfProcess.Session memory before = pop.verifyWork(id);
+        judge(verifier, id, ProofOfProcess.Verdict.Fail, "bad");
+        assertEq(keccak256(abi.encode(pop.verifyWork(id))), keccak256(abi.encode(before)));
+
+        // The artist can still withdraw a session with a Fail verdict.
+        vm.prank(artist);
+        pop.withdrawSession(id);
+        assertEq(uint8(pop.verifyWork(id).status), uint8(ProofOfProcess.SessionStatus.Withdrawn));
+    }
+
+    function test_Verdict_EmptyForNewSession() public {
+        uint256 id = finalized();
+        assertEq(pop.verdictsOf(id).length, 0);
+        assertCounts(id, 0, 0, 0);
     }
 }

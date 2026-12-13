@@ -51,9 +51,8 @@ The proof of concept runs on a private chain (a single geth `--dev` node). A rea
 public chain.
 
 > [!NOTE]
-> The code doesn't match this design yet. `ProofOfProcess` still checks a drand beacon round on every checkpoint
-> (the `round` and `signature` parameters of `submitCheckpoint`, through `DrandOracle`), and the stack still runs the
-> [drand oracle service](oracle/drand/README.md). All of these are to be removed.
+> The stack doesn't match this design yet: it still runs the [drand oracle service](oracle/drand/README.md), which
+> is to be removed. The contracts no longer use drand.
 
 ### On-chain vs off-chain
 Only commitments go on-chain: checkpoint hashes, the chain head, the final work's perceptual hash and the Merkle root
