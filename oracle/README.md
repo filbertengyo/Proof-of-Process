@@ -43,8 +43,8 @@ Judging has three steps; the first that decides gives the verdict.
    - A log or renderer version it doesn't know: **Inconclusive**.
 3. **Analysis** (`analysis.go`), described below.
 
-Not checked yet: the final work's perceptual hash, whose algorithm isn't decided. Checking it also needs the log
-replayed with the Canvas's renderer.
+Not checked: the final work's perceptual hash. That's out of scope for now (see the root README's
+[Limitations](../README.md#limitations)); checking it needs the log replayed with the Canvas's renderer.
 
 ## Analysis
 
@@ -92,7 +92,6 @@ oracle only logs its verdicts.
 
 ## Still to do
 
-- **pHash:** check the final work's perceptual hash once its algorithm is decided.
 - **End-to-end test:** once the Canvas uploads its files and sends its transactions.
 
 ## Configuration

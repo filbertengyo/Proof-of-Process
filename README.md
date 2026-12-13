@@ -58,7 +58,9 @@ replays it (see [Checkpoints](#checkpoints)).
 
 Two kinds of hash are used side by side:
 - **cryptographic hashes** (keccak/SHA-256) for exact integrity: one changed byte changes the hash;
-- a **perceptual hash** (pHash) of the final work, to find the same image after resizing or re-encoding.
+- a **perceptual hash** of the final work, to find the same image after resizing or re-encoding. It is a PDQ hash
+  (256 bits) of the replayed log's image: all layers over white, at the log's size. Nobody checks it yet (see
+  [Limitations](#limitations)).
 
 ### Checkpoints
 The Canvas computes each checkpoint and a verifier recomputes it from the files on IPFS, so both must follow this
@@ -114,8 +116,9 @@ and runs it; the contract only defines how verdicts are submitted and read.
 
 The example verifier oracle in this repo ([`oracle/`](oracle/README.md)) reads the record from the chain, fetches the
 raw files, checks them against the on-chain commitments so that it analyses the data that was actually committed, and
-then analyses the process. For now the check covers each `checkpointHash` and the chain head but not yet the final
-work's perceptual hash, and the analysis is a few simple rules that look for input more regular than a hand produces.
+then analyses the process. The check covers each `checkpointHash` and the chain head but not the final work's
+perceptual hash (see [Limitations](#limitations)), and the analysis is a few simple rules that look for input more
+regular than a hand produces.
 
 A verifier then calls `submitVerdict(sessionId, verdict, reason)`, where `verdict` is `Pass`, `Fail` or `Inconclusive` and
 `reason` is a short explanation (e.g. "checkpoint 4 doesn't match its hash", "raw files unavailable", "stroke dynamics
@@ -165,6 +168,11 @@ it.
 - Someone can trace another artist's work in the Canvas and produce a fully valid record. The checkpoints show the
   process, and a verifier may judge that it looks like tracing, but the system doesn't decide.
 - The chain bounds when checkpoints were committed, not when they were drawn (see [Timing](#timing)).
+- The final work's perceptual hash is the artist's claim and isn't checked. An artist could record any session and
+  finalize it with another image's hash, so a session found by perceptual hash is a lead, not proof that its process
+  produced that image. A verdict says the recorded process is intact and looks genuine, not that it produced the
+  image the hash points to. Checking it means replaying the log, hashing the result and comparing, in a verifier or
+  in the client doing the lookup.
 - If the browser loses the session key (site data cleared, private window, eviction, another device), that session
   can't take more checkpoints: the artist can only withdraw it and start a new one, and the key's remaining ETH is
   lost.
