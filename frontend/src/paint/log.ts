@@ -5,10 +5,18 @@
 // pressure, times) are rounded once, when they are recorded, and rendering reads only the rounded
 // values.
 
-export const LOG_VERSION = 1;
+/** Format of the log itself. Version 2 added `renderer` to the header. */
+export const LOG_VERSION = 2;
+
+/**
+ * Version of the renderer (document.ts) a log is meant to be replayed with. Bump it whenever the same log would give
+ * different pixels, and keep the old behaviour reachable for logs that name the old version.
+ */
+export const RENDERER_VERSION = 1;
 
 export interface LogHeader {
 	version: typeof LOG_VERSION;
+	renderer: typeof RENDERER_VERSION;
 	/** Canvas size in pixels. */
 	width: number;
 	height: number;
@@ -113,4 +121,29 @@ export type Action =
 export interface ProcessLog {
 	header: LogHeader;
 	actions: Action[];
+}
+
+/** A header of log version 1, before `renderer` was added. */
+interface LogHeaderV1 {
+	version: 1;
+	width: number;
+	height: number;
+}
+
+/**
+ * Brings a stored log up to the current version, in place, and returns it. A version 1 log was drawn with renderer 1.
+ * Any other version is left as it is, for the renderer to reject.
+ */
+export function upgradeLog(log: ProcessLog): ProcessLog {
+	// Typed as the current version, but a stored log may be older.
+	const header = log.header as LogHeader | LogHeaderV1;
+	if (header.version === 1) {
+		log.header = {
+			version: LOG_VERSION,
+			renderer: 1,
+			width: header.width,
+			height: header.height,
+		};
+	}
+	return log;
 }

@@ -8,6 +8,7 @@ import { type ArtistSigner, rawKeyArtistSigner } from "#/keys/artist.ts";
 import { useKeyPrompt } from "#/keys/KeyDialog.tsx";
 import { PaintDocument } from "#/paint/document.ts";
 import { downloadImage, downloadLog } from "#/paint/export.ts";
+import { upgradeLog } from "#/paint/log.ts";
 import {
 	CANVAS_HEIGHT,
 	CANVAS_WIDTH,
@@ -52,7 +53,7 @@ function resume(session: StoredSession): Loaded | undefined {
 	if (sessionStatus(session) !== "open") return undefined;
 	let doc: PaintDocument;
 	try {
-		doc = PaintDocument.replay(session.log);
+		doc = PaintDocument.replay(upgradeLog(session.log));
 	} catch (err) {
 		console.error(
 			"Could not replay the saved session; starting a new one",

@@ -1,9 +1,15 @@
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import { PaintDocument } from "./document.ts";
-import type { Action, Point, ProcessLog, StrokeAction } from "./log.ts";
+import {
+	type Action,
+	type Point,
+	type ProcessLog,
+	type StrokeAction,
+	upgradeLog,
+} from "./log.ts";
 
-const header = { version: 1, width: 64, height: 48 } as const;
+const header = { version: 2, renderer: 1, width: 64, height: 48 } as const;
 
 function pt(x: number, y: number, t = 0): Point {
 	return { x, y, t, pressure: 512, tiltX: 0, tiltY: 0, twist: 0 };
@@ -271,7 +277,17 @@ describe("validation", () => {
 			() =>
 				new PaintDocument({
 					...header,
-					version: 2,
+					version: 3,
+				} as unknown as typeof header),
+		).toThrow();
+	});
+
+	test("rejects an unknown renderer version", () => {
+		expect(
+			() =>
+				new PaintDocument({
+					...header,
+					renderer: 2,
 				} as unknown as typeof header),
 		).toThrow();
 	});
@@ -327,7 +343,10 @@ function sampleLog(): ProcessLog {
 		{ type: "fill", t: 901, layer: 3, x: 0, y: 0, color: 0xf0e0d0 },
 		{ type: "moveLayer", t: 902, layer: 3, index: 1 },
 	);
-	return { header: { version: 1, width: 640, height: 480 }, actions };
+	return {
+		header: { version: 2, renderer: 1, width: 640, height: 480 },
+		actions,
+	};
 }
 
 describe("replay", () => {
@@ -338,7 +357,7 @@ describe("replay", () => {
 	});
 
 	// Pinned output of sampleLog(). If this fails, the renderer's output changed and every recorded
-	// log would replay differently: bump LOG_VERSION rather than updating the hashes.
+	// log would replay differently: bump RENDERER_VERSION rather than updating the hashes.
 	test("matches the pinned output", () => {
 		const doc = PaintDocument.replay(sampleLog());
 		expect({
@@ -353,5 +372,20 @@ describe("replay", () => {
 				[2, "3e36c128daf72a366678405938dfa342c7508209653822b172710abfe299823f"],
 			],
 		});
+	});
+});
+
+describe("upgradeLog", () => {
+	test("gives a version 1 log renderer 1, which replays it unchanged", () => {
+		const log = sampleLog();
+		const v1 = {
+			header: { version: 1, width: 640, height: 480 },
+			actions: log.actions,
+		} as unknown as ProcessLog;
+		upgradeLog(v1);
+		expect(v1.header).toEqual(log.header);
+		expect(sha256(PaintDocument.replay(v1).composite())).toBe(
+			sha256(PaintDocument.replay(log).composite()),
+		);
 	});
 });

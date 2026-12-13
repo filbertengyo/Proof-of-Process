@@ -74,6 +74,32 @@ To run Vite outside Docker, generate the file from the root `.env` first:
 (set -a; . ../.env; sh scripts/generate-env-json.sh public/env.json) && npm run dev
 ```
 
+## Checkpoints
+
+`src/paint/checkpoint.ts` cuts the process log into checkpoints and computes each one's `checkpointHash`. It isn't
+called by the app yet: uploading to IPFS, `submitCheckpoint` and when a checkpoint is made come later.
+
+- A checkpoint holds the actions finished since the previous one, never part of an action: a stroke still being drawn
+  waits for the next checkpoint. Checkpoint 0 starts at action 0 and each one starts where the previous one ended, so
+  together they cover the whole log. A checkpoint with no new actions is never made.
+- Pixels aren't part of it. The renderer is deterministic, so the log is what gets committed and a verifier replays
+  it. The log header names the renderer version (`RENDERER_VERSION` in `src/paint/log.ts`) the log is meant for;
+  bump it whenever the same log would give different pixels.
+- Each checkpoint is two JSON files: the log header and the slice (an array of its actions). The hash covers their
+  exact bytes, so a verifier hashes the files it fetched as they are:
+
+  ```
+  checkpointHash = keccak256(abi.encode(
+      string "PoP-checkpoint-v1", uint256 chainId, address contract, uint256 sessionId, address artist,
+      uint64 index, uint64 firstAction, uint64 actionCount,
+      bytes32 keccak256(headerBytes), bytes32 keccak256(sliceBytes)))
+  ```
+
+  `contract` is the ProofOfProcess proxy and `index` counts from 0, as in `CheckpointSubmitted`. Chain id, contract,
+  session and artist tie the hash to one session, so a checkpoint can't be copied into another.
+- `src/paint/testdata/checkpoint-vectors.json` holds test cases whose hashes were computed with Foundry's `cast`,
+  independently of this code. Another implementation (the verifier) can check itself against the same file.
+
 ## Sessions and keys
 
 The Canvas isn't connected to the chain yet, so nothing below sends a transaction so far. On the contract side,

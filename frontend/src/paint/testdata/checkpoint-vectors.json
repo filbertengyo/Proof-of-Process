@@ -1,0 +1,30 @@
+{
+	"description": "checkpointHash test cases (see frontend/src/paint/checkpoint.ts). header and slice are the exact file contents; the expected hashes were computed with Foundry's cast, independently of the frontend code.",
+	"tag": "PoP-checkpoint-v1",
+	"cases": [
+		{
+			"chainId": "1337",
+			"contract": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+			"sessionId": "7",
+			"artist": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+			"index": 0,
+			"firstAction": 0,
+			"actionCount": 3,
+			"header": "{\"version\":2,\"renderer\":1,\"width\":640,\"height\":480}",
+			"slice": "[{\"type\":\"addLayer\",\"t\":0,\"layer\":1,\"index\":0},{\"type\":\"selectLayer\",\"t\":0,\"layer\":1},{\"type\":\"stroke\",\"t\":120,\"layer\":1,\"size\":4,\"pointerType\":\"pen\",\"tool\":\"brush\",\"color\":16711680,\"points\":[{\"x\":10,\"y\":20,\"t\":0,\"pressure\":512,\"tiltX\":-5,\"tiltY\":12,\"twist\":0},{\"x\":14,\"y\":23,\"t\":8,\"pressure\":600,\"tiltX\":-5,\"tiltY\":11,\"twist\":0}]}]",
+			"checkpointHash": "0x54bb1f63f27d4b7dcc08119af24f63516bbc7cce35eace492f80f38c0da33509"
+		},
+		{
+			"chainId": "1337",
+			"contract": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+			"sessionId": "7",
+			"artist": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+			"index": 1,
+			"firstAction": 3,
+			"actionCount": 2,
+			"header": "{\"version\":2,\"renderer\":1,\"width\":640,\"height\":480}",
+			"slice": "[{\"type\":\"fill\",\"t\":300,\"layer\":1,\"x\":0,\"y\":0,\"color\":255},{\"type\":\"resume\",\"t\":90000}]",
+			"checkpointHash": "0xf46b925c79111687650456a4058533eed02665414b18a3c9146042320353d3c8"
+		}
+	]
+}

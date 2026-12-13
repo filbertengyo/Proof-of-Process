@@ -1,7 +1,12 @@
 // A drawing session as kept in the browser: its log and its session key (see frontend/README.md, "Sessions and keys").
 
 import { generateSessionKey, type SessionKey } from "#/keys/session.ts";
-import { type Action, LOG_VERSION, type ProcessLog } from "#/paint/log.ts";
+import {
+	type Action,
+	LOG_VERSION,
+	type ProcessLog,
+	RENDERER_VERSION,
+} from "#/paint/log.ts";
 
 /**
  * Where the session is in its life. Finished and cancelled are local only for now: later they are when
@@ -50,7 +55,12 @@ export function newSession(
 		status: "open",
 		sessionKey: generateSessionKey(),
 		log: {
-			header: { version: LOG_VERSION, width, height },
+			header: {
+				version: LOG_VERSION,
+				renderer: RENDERER_VERSION,
+				width,
+				height,
+			},
 			actions: [
 				{ type: "addLayer", t: 0, layer: 1, index: 0 },
 				{ type: "selectLayer", t: 0, layer: 1 },

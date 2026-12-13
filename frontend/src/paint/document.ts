@@ -13,6 +13,7 @@ import {
 	type LogHeader,
 	type Point,
 	type ProcessLog,
+	RENDERER_VERSION,
 	type StrokeAction,
 } from "./log.ts";
 
@@ -48,6 +49,9 @@ export class PaintDocument {
 	constructor(header: LogHeader) {
 		if (header.version !== LOG_VERSION) {
 			throw new Error(`unsupported log version ${header.version}`);
+		}
+		if (header.renderer !== RENDERER_VERSION) {
+			throw new Error(`unsupported renderer version ${header.renderer}`);
 		}
 		checkInt("width", header.width, 1, MAX_DIMENSION);
 		checkInt("height", header.height, 1, MAX_DIMENSION);

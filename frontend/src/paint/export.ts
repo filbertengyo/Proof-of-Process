@@ -12,7 +12,7 @@ export function downloadLog(log: ProcessLog): void {
 
 /**
  * The PNG is for people, not for verification: browsers compress PNGs differently, so its bytes are not
- * reproducible. The log and the raw layer buffers are what get hashed. Resolves once the download has started.
+ * reproducible. The log is what gets hashed (see checkpoint.ts). Resolves once the download has started.
  */
 export function downloadImage(
 	doc: PaintDocument,

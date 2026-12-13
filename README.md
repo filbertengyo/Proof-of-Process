@@ -23,7 +23,7 @@ flowchart TB
     C["Canvas app<br/>(artist key + session key)"]
     V["Dashboard<br/>(verifier client)"]
     O["Verifier oracles"]
-    IPFS["IPFS<br/>(snapshots + stroke logs)"]
+    IPFS["IPFS<br/>(process log slices)"]
     P["ProofOfProcess<br/>(chain)"]
 
     C -->|"openSession / finalizeSession / withdrawSession (artist key)"| P
@@ -40,7 +40,7 @@ flowchart TB
 |------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|
 | [Canvas app](frontend/README.md)                                             | Drawing app: captures the process, hashes checkpoints, sends the session's transactions                |
 | [`ProofOfProcess`](smart-contract/README.md#proof-of-process-proofofprocess) | Stores each session's checkpoint chain, final perceptual hash, Merkle root and verifiers' verdicts     |
-| [IPFS](#ipfs) (dev node only)                                                | Holds the raw snapshots and stroke logs; their hashes are on-chain                                     |
+| [IPFS](#ipfs) (dev node only)                                                | Holds the raw process log, one slice per checkpoint; their hashes are on-chain                         |
 | [Verifier oracle](oracle/README.md) (stub)                                   | Off-chain service that judges a finalized session and submits a verdict and a reason to the contract   |
 | Dashboard (planned)                                                          | Verifier client, separate from the Canvas: shows the record, the verdicts and their reasons            |
 
@@ -52,8 +52,10 @@ public chain.
 
 ### On-chain vs off-chain
 Only commitments go on-chain: checkpoint hashes, the chain head, the final work's perceptual hash and the Merkle root
-of the session's data. The raw snapshots and stroke logs stay off-chain and must be kept: if they are lost, their
-hashes prove nothing.
+of the session's data. The raw process log stays off-chain, one slice per checkpoint, and must be kept: if it is lost,
+its hashes prove nothing. Pixels aren't committed: the log replays to the same pixels everywhere, so a verifier
+replays it. How a checkpoint is encoded and hashed is described in
+[frontend/README.md](frontend/README.md#checkpoints).
 
 Two kinds of hash are used side by side:
 - **cryptographic hashes** (keccak/SHA-256) for exact integrity: one changed byte changes the hash;
@@ -138,7 +140,7 @@ it.
   lost.
 
 ### Not settled yet
-- The canonical encoding of a checkpoint (snapshot + stroke log → `checkpointHash`).
+- When a checkpoint is made (every N actions, every N seconds, on certain actions).
 - How IPFS files are pinned outside development, and whether the CID is stored separately or derived from the on-chain hash.
 - Indexing final works by perceptual hash (as events) so similar works can be found from the chain alone.
 - The example verifier's analysis method: which behavioral signals it uses and when they add up to `Pass` or `Fail`.
