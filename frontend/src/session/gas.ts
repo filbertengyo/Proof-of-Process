@@ -2,8 +2,12 @@
 
 import { formatEther } from "viem";
 
-/** Upper estimate of one submitCheckpoint, most of it verifying the drand signature. */
-export const CHECKPOINT_GAS = 290_000n;
+/**
+ * Upper estimate of one submitCheckpoint. Measured on the geth dev chain: 57k for every checkpoint after a session's
+ * first. The first costs about 155k, since it writes the session's chain head for the first time; the LOW_CHECKPOINTS
+ * margin covers it, so it isn't counted separately.
+ */
+export const CHECKPOINT_GAS = 60_000n;
 
 /** Below this many checkpoints' worth the artist is asked to top up. */
 export const LOW_CHECKPOINTS = 5n;

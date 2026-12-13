@@ -130,4 +130,5 @@ contract only records the result.
 **Gas** (`forge test --gas-report`, execution only, without the 21k base cost or the proxy): `openSession` ~70k,
 `submitCheckpoint` ~32k for the first checkpoint and ~15k after, `finalizeSession` ~77k, `submitVerdict` ~100k–150k
 for a new verdict depending on `reason`. The dev chain charges more for storage (see
-[Gas on the dev chain](#gas-on-the-dev-chain)).
+[Gas on the dev chain](#gas-on-the-dev-chain)); measured there, whole transactions use: `openSession` ~557k,
+the first `submitCheckpoint` of a session ~155k and each later one ~57k, `finalizeSession` ~376k.
