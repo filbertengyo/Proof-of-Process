@@ -114,15 +114,21 @@ The only privileged key is the one that owns the proxy and can upgrade it. The c
 session's files, checks them against the on-chain hashes and analyses the process. How it judges is up to it; the
 contract only records the result.
 - `submitVerdict(sessionId, verdict, reason)`: `verdict` is `Pass`, `Fail` or `Inconclusive` (`None` is rejected), and
-  `reason` a short explanation, e.g. "checkpoint 4 does not match its hash" or "raw files unavailable". Keep it short:
-  it is stored, so gas grows with its length. Put full reports off-chain and link them.
+  `reason` a short explanation, e.g. "checkpoint 4 does not match its hash" or "raw files unavailable". It may be at
+  most `MAX_REASON_LENGTH` (1024) bytes, or the call reverts with `ReasonTooLong`. It is stored, so gas grows with its
+  length: keep it short and put full reports off-chain, linked from the reason.
 - Only `Finalized` sessions accept verdicts. Once a session is `Withdrawn` no new verdicts are accepted, but the
   existing ones stay readable.
 - Each verifier has one verdict per session. Submitting again replaces it (e.g. `Inconclusive` while the files were
   missing, then `Pass` once they appear); every version stays in the `VerdictSubmitted` events.
-- `verdictsOf(sessionId)` returns each verifier's latest verdict (`verifier`, `verdict`, `timestamp`, `reason`), in
-  the order verifiers first gave one. `verdictCounts(sessionId)` returns how many verifiers currently give each
-  verdict.
+- Reading them. Each verifier's latest verdict is a `VerdictRecord` (`verifier`, `verdict`, `timestamp`, `reason`).
+  Anyone can add verdicts from many addresses, so nothing returns them all in one unbounded call:
+  - `verdictsFrom(sessionId, verifiers)` returns the verdicts of the verifiers you choose, in the order given. A
+    verifier with no verdict on the session gets a record with its address, `None`, timestamp 0 and an empty reason.
+    This is the usual read for a client with a list of trusted verifiers.
+  - `verdictCountOf(sessionId)` and `verdictsOf(sessionId, offset, limit)` page through every verifier, in the order
+    they first gave a verdict (replacing one keeps its position). A page past the end is shorter or empty.
+  - `verdictCounts(sessionId)` returns how many verifiers currently give each verdict.
 - Verdicts never change anything: not the session's status, nor what its artist or session key can do.
 - Anyone can submit verdicts from many addresses, so the counts are only a summary. Clients should show who gave each
   verdict and let the user choose which verifiers to trust.

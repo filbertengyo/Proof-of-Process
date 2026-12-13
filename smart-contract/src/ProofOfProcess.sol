@@ -49,6 +49,9 @@ contract ProofOfProcess is Upgradeable {
         string reason;
     }
 
+    /// Longest `reason` submitVerdict accepts, in bytes. Longer reports belong off-chain, linked from the reason.
+    uint256 public constant MAX_REASON_LENGTH = 1024;
+
     /// Number of sessions opened; session ids run from 1 to sessionCount.
     uint256 public sessionCount;
     mapping(uint256 sessionId => Session) internal _sessions;
@@ -74,6 +77,7 @@ contract ProofOfProcess is Upgradeable {
     error ChainHeadMismatch(bytes32 expected, bytes32 given);
     error NoCheckpoints(uint256 sessionId);
     error EmptyVerdict();
+    error ReasonTooLong(uint256 length, uint256 max);
 
     /// Opens a session with the caller as its artist. `sessionKey` is the address that will submit its checkpoints,
     /// typically a key the client generates for this session so the artist's own key isn't needed while drawing. It
@@ -136,12 +140,14 @@ contract ProofOfProcess is Upgradeable {
     }
 
     /// Records the caller's verdict on a finalized session, replacing any verdict it gave before. Anyone can be a
-    /// verifier; how they reach the verdict is up to them, and `reason` should say why, briefly. The contract only
+    /// verifier; how they reach the verdict is up to them, and `reason` should say why in at most MAX_REASON_LENGTH
+    /// bytes. The contract only
     /// stores and counts verdicts: they don't change the session or anything else it checks.
     function submitVerdict(uint256 sessionId, Verdict verdict, string calldata reason) external {
         Session storage s = _session(sessionId);
         if (s.status != SessionStatus.Finalized) revert WrongStatus(sessionId, s.status);
         if (verdict == Verdict.None) revert EmptyVerdict();
+        if (bytes(reason).length > MAX_REASON_LENGTH) revert ReasonTooLong(bytes(reason).length, MAX_REASON_LENGTH);
 
         uint256[4] storage counts = _verdictCounts[sessionId];
         uint256 slot = _verdictSlot[sessionId][msg.sender];
@@ -166,11 +172,45 @@ contract ProofOfProcess is Upgradeable {
         return _session(sessionId);
     }
 
-    /// Each verifier's latest verdict on a session, in the order verifiers first gave one; reverts for unknown ids.
-    /// Earlier verdicts a verifier replaced are in its VerdictSubmitted events.
-    function verdictsOf(uint256 sessionId) external view returns (VerdictRecord[] memory) {
+    /// How many verifiers have given a verdict on a session; reverts for unknown ids. Page through them with
+    /// verdictsOf.
+    function verdictCountOf(uint256 sessionId) external view returns (uint256) {
         _session(sessionId);
-        return _verdicts[sessionId];
+        return _verdicts[sessionId].length;
+    }
+
+    /// Up to `limit` verifiers' latest verdicts on a session, starting at position `offset` in the order verifiers
+    /// first gave one; reverts for unknown ids. Returns fewer, or none, past the end. Anyone can add verdicts from many
+    /// addresses, so read them in pages, or only from chosen verifiers with verdictsFrom. Earlier verdicts a verifier
+    /// replaced are in its VerdictSubmitted events.
+    function verdictsOf(uint256 sessionId, uint256 offset, uint256 limit)
+        external
+        view
+        returns (VerdictRecord[] memory page)
+    {
+        _session(sessionId);
+        VerdictRecord[] storage all = _verdicts[sessionId];
+        uint256 left = offset < all.length ? all.length - offset : 0;
+        page = new VerdictRecord[](limit < left ? limit : left);
+        for (uint256 i = 0; i < page.length; i++) {
+            page[i] = all[offset + i];
+        }
+    }
+
+    /// The latest verdict of each of `verifiers` on a session, in the same order; reverts for unknown ids. A verifier
+    /// with no verdict on it gets a record with its address, verdict None, timestamp 0 and an empty reason.
+    function verdictsFrom(uint256 sessionId, address[] calldata verifiers)
+        external
+        view
+        returns (VerdictRecord[] memory records)
+    {
+        _session(sessionId);
+        records = new VerdictRecord[](verifiers.length);
+        for (uint256 i = 0; i < verifiers.length; i++) {
+            uint256 slot = _verdictSlot[sessionId][verifiers[i]];
+            if (slot == 0) records[i].verifier = verifiers[i];
+            else records[i] = _verdicts[sessionId][slot - 1];
+        }
     }
 
     /// How many verifiers currently give each verdict on a session; reverts for unknown ids. Anyone can submit from

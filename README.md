@@ -32,7 +32,7 @@ flowchart TB
     P -->|"SessionFinalized"| O
     O -->|"fetch files, check against hashes"| IPFS
     O -->|"submitVerdict (verdict, reason)"| P
-    V -->|"verifyWork, verdictsOf, eth_getLogs"| P
+    V -->|"verifyWork, verdictsFrom, eth_getLogs"| P
     V -->|"fetch files, check against hashes"| IPFS
 ```
 
@@ -96,7 +96,8 @@ The contract only **aggregates**:
 - it accepts verdicts only for finalized sessions.
 
 It never decides anything from them: verdicts don't change a session's status, block any action or feed into any other
-check. `verdictsOf(sessionId)` returns every verdict with its reason, and the Dashboard shows them alongside the record.
+check. `verdictsFrom(sessionId, verifiers)` returns chosen verifiers' verdicts with their reasons, and
+`verdictsOf(sessionId, offset, limit)` pages through all of them; the Dashboard shows them alongside the record.
 
 Anyone can run a verifier oracle; the contract has no list of approved verifiers. The counts are therefore only a
 summary, since one party can submit from many addresses. The Dashboard shows which address gave each verdict and lets

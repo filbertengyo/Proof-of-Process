@@ -22,8 +22,8 @@ For each one it reads the session with `verifyWork` and passes it to `judge` in 
   with a short reason. If the files are missing, return `Inconclusive` and retry later.
 - **Submitting:** call `submitVerdict(sessionId, verdict, reason)` (marked `TODO` in `verifier.go`). This needs its own
   key (`VERIFIER_PRIVATE_KEY`), separate from the deployer's, with an unlocked-account fallback for the dev chain.
-- **Skipping:** skip sessions this verifier has already judged (`verdictsOf`), unless it wants to replace an
-  `Inconclusive` verdict.
+- **Skipping:** skip sessions this verifier has already judged (`verdictsFrom(sessionId, [own address])`), unless it
+  wants to replace an `Inconclusive` verdict.
 
 ## Configuration
 

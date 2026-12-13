@@ -55,6 +55,11 @@ contract ProofOfProcessTest is Test {
         pop.submitVerdict(id, verdict, reason);
     }
 
+    /// Every verdict on a session, in one page.
+    function allVerdicts(uint256 id) internal view returns (ProofOfProcess.VerdictRecord[] memory) {
+        return pop.verdictsOf(id, 0, type(uint256).max);
+    }
+
     function assertCounts(uint256 id, uint256 pass, uint256 fail, uint256 inconclusive) internal view {
         (uint256 p, uint256 f, uint256 i) = pop.verdictCounts(id);
         assertEq(p, pass, "pass");
@@ -314,7 +319,7 @@ contract ProofOfProcessTest is Test {
         judge(verifier, id, ProofOfProcess.Verdict.Pass, "looks hand-drawn");
         judge(verifier2, id, ProofOfProcess.Verdict.Fail, "checkpoint 4 does not match its hash");
 
-        ProofOfProcess.VerdictRecord[] memory v = pop.verdictsOf(id);
+        ProofOfProcess.VerdictRecord[] memory v = allVerdicts(id);
         assertEq(v.length, 2);
         assertEq(v[0].verifier, verifier);
         assertEq(uint8(v[0].verdict), uint8(ProofOfProcess.Verdict.Pass));
@@ -337,7 +342,7 @@ contract ProofOfProcessTest is Test {
         judge(verifier, id, ProofOfProcess.Verdict.Fail, "replay detected");
         assertCounts(id, 1, 1, 0);
 
-        ProofOfProcess.VerdictRecord[] memory v = pop.verdictsOf(id);
+        ProofOfProcess.VerdictRecord[] memory v = allVerdicts(id);
         assertEq(v.length, 2);
         assertEq(v[0].verifier, verifier);
         assertEq(uint8(v[0].verdict), uint8(ProofOfProcess.Verdict.Fail));
@@ -347,7 +352,7 @@ contract ProofOfProcessTest is Test {
         // Giving the same verdict again changes nothing in the counts.
         judge(verifier, id, ProofOfProcess.Verdict.Fail, "replay detected, again");
         assertCounts(id, 1, 1, 0);
-        assertEq(pop.verdictsOf(id)[0].reason, "replay detected, again");
+        assertEq(allVerdicts(id)[0].reason, "replay detected, again");
     }
 
     function test_Verdict_OnlyOwnIsReplaced() public {
@@ -356,7 +361,7 @@ contract ProofOfProcessTest is Test {
         judge(verifier2, id, ProofOfProcess.Verdict.Fail, "bad");
         judge(verifier2, id, ProofOfProcess.Verdict.Inconclusive, "unsure");
 
-        ProofOfProcess.VerdictRecord[] memory v = pop.verdictsOf(id);
+        ProofOfProcess.VerdictRecord[] memory v = allVerdicts(id);
         assertEq(v[0].verifier, verifier);
         assertEq(uint8(v[0].verdict), uint8(ProofOfProcess.Verdict.Pass));
         assertEq(v[0].reason, "ok");
@@ -370,8 +375,8 @@ contract ProofOfProcessTest is Test {
         judge(verifier, b, ProofOfProcess.Verdict.Fail, "bad");
         assertCounts(a, 1, 0, 0);
         assertCounts(b, 0, 1, 0);
-        assertEq(pop.verdictsOf(a).length, 1);
-        assertEq(pop.verdictsOf(b).length, 1);
+        assertEq(allVerdicts(a).length, 1);
+        assertEq(allVerdicts(b).length, 1);
     }
 
     function test_Verdict_AnyoneCanJudge() public {
@@ -400,7 +405,11 @@ contract ProofOfProcessTest is Test {
         vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.UnknownSession.selector, 7));
         judge(verifier, 7, ProofOfProcess.Verdict.Pass, "ok");
         vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.UnknownSession.selector, 7));
-        pop.verdictsOf(7);
+        pop.verdictsOf(7, 0, 10);
+        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.UnknownSession.selector, 7));
+        pop.verdictsFrom(7, new address[](0));
+        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.UnknownSession.selector, 7));
+        pop.verdictCountOf(7);
         vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.UnknownSession.selector, 7));
         pop.verdictCounts(7);
     }
@@ -420,7 +429,7 @@ contract ProofOfProcessTest is Test {
         );
         judge(verifier2, id, ProofOfProcess.Verdict.Fail, "late");
 
-        ProofOfProcess.VerdictRecord[] memory v = pop.verdictsOf(id);
+        ProofOfProcess.VerdictRecord[] memory v = allVerdicts(id);
         assertEq(v.length, 1);
         assertEq(uint8(v[0].verdict), uint8(ProofOfProcess.Verdict.Pass));
         assertCounts(id, 1, 0, 0);
@@ -440,7 +449,99 @@ contract ProofOfProcessTest is Test {
 
     function test_Verdict_EmptyForNewSession() public {
         uint256 id = finalized();
-        assertEq(pop.verdictsOf(id).length, 0);
+        assertEq(allVerdicts(id).length, 0);
         assertCounts(id, 0, 0, 0);
+    }
+
+    function test_Verdict_Pages() public {
+        uint256 id = finalized();
+        for (uint256 i = 0; i < 5; i++) {
+            judge(address(uint160(0x1000 + i)), id, ProofOfProcess.Verdict.Pass, "ok");
+        }
+        assertEq(pop.verdictCountOf(id), 5);
+
+        ProofOfProcess.VerdictRecord[] memory page = pop.verdictsOf(id, 0, 2);
+        assertEq(page.length, 2);
+        assertEq(page[0].verifier, address(0x1000));
+        assertEq(page[1].verifier, address(0x1001));
+
+        page = pop.verdictsOf(id, 2, 2);
+        assertEq(page.length, 2);
+        assertEq(page[0].verifier, address(0x1002));
+        assertEq(page[1].verifier, address(0x1003));
+
+        page = pop.verdictsOf(id, 4, 2); // only one left
+        assertEq(page.length, 1);
+        assertEq(page[0].verifier, address(0x1004));
+
+        assertEq(pop.verdictsOf(id, 5, 2).length, 0); // past the end
+        assertEq(pop.verdictsOf(id, type(uint256).max, type(uint256).max).length, 0);
+        assertEq(pop.verdictsOf(id, 1, 0).length, 0);
+        assertEq(pop.verdictsOf(id, 1, type(uint256).max).length, 4);
+    }
+
+    function test_Verdict_ReplacingKeepsPosition() public {
+        uint256 id = finalized();
+        judge(verifier, id, ProofOfProcess.Verdict.Inconclusive, "files missing");
+        judge(verifier2, id, ProofOfProcess.Verdict.Pass, "ok");
+        judge(verifier, id, ProofOfProcess.Verdict.Fail, "bad");
+
+        assertEq(pop.verdictCountOf(id), 2);
+        ProofOfProcess.VerdictRecord[] memory page = pop.verdictsOf(id, 0, 1);
+        assertEq(page[0].verifier, verifier);
+        assertEq(uint8(page[0].verdict), uint8(ProofOfProcess.Verdict.Fail));
+    }
+
+    function test_Verdict_FromChosenVerifiers() public {
+        uint256 id = finalized();
+        judge(verifier, id, ProofOfProcess.Verdict.Pass, "ok");
+        judge(stranger, id, ProofOfProcess.Verdict.Fail, "spam");
+        judge(verifier2, id, ProofOfProcess.Verdict.Inconclusive, "unsure");
+
+        address[] memory trusted = new address[](3);
+        trusted[0] = verifier2;
+        trusted[1] = makeAddr("silent");
+        trusted[2] = verifier;
+        ProofOfProcess.VerdictRecord[] memory v = pop.verdictsFrom(id, trusted);
+
+        assertEq(v.length, 3);
+        assertEq(v[0].verifier, verifier2);
+        assertEq(uint8(v[0].verdict), uint8(ProofOfProcess.Verdict.Inconclusive));
+        assertEq(v[0].reason, "unsure");
+
+        // No verdict from this one: its address, None, and nothing else.
+        assertEq(v[1].verifier, trusted[1]);
+        assertEq(uint8(v[1].verdict), uint8(ProofOfProcess.Verdict.None));
+        assertEq(v[1].timestamp, 0);
+        assertEq(v[1].reason, "");
+
+        assertEq(v[2].verifier, verifier);
+        assertEq(uint8(v[2].verdict), uint8(ProofOfProcess.Verdict.Pass));
+
+        assertEq(pop.verdictsFrom(id, new address[](0)).length, 0);
+    }
+
+    function test_Verdict_ReasonLimit() public {
+        uint256 id = finalized();
+        uint256 max = pop.MAX_REASON_LENGTH();
+        assertEq(max, 1024);
+
+        string memory longest = string(new bytes(max));
+        judge(verifier, id, ProofOfProcess.Verdict.Pass, longest);
+        assertEq(bytes(allVerdicts(id)[0].reason).length, max);
+
+        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.ReasonTooLong.selector, max + 1, max));
+        judge(verifier2, id, ProofOfProcess.Verdict.Pass, string(new bytes(max + 1)));
+
+        // The limit counts bytes, not characters: 342 three-byte characters are 1026 bytes.
+        bytes memory multiByte;
+        for (uint256 i = 0; i < 342; i++) {
+            multiByte = bytes.concat(multiByte, bytes(unicode"€"));
+        }
+        vm.expectRevert(abi.encodeWithSelector(ProofOfProcess.ReasonTooLong.selector, 1026, max));
+        judge(verifier2, id, ProofOfProcess.Verdict.Pass, string(multiByte));
+
+        judge(verifier2, id, ProofOfProcess.Verdict.Pass, ""); // empty is allowed
+        assertEq(pop.verdictCountOf(id), 2);
     }
 }
