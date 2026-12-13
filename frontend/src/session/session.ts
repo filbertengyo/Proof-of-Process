@@ -2,6 +2,10 @@
 
 import { generateSessionKey, type SessionKey } from "#/keys/session.ts";
 import {
+	type CheckpointPolicy,
+	DEFAULT_POLICY,
+} from "#/paint/checkpointPolicy.ts";
+import {
 	type Action,
 	LOG_VERSION,
 	type ProcessLog,
@@ -25,6 +29,25 @@ export interface StoredSession {
 	status?: SessionStatus;
 	/** Wall-clock time the session was finished or cancelled, in ms since the epoch. */
 	endedAt?: number;
+	/** When to make checkpoints. Missing in sessions saved before it was added, which use DEFAULT_POLICY. */
+	checkpointPolicy?: CheckpointPolicy;
+	/** Checkpoints made so far, in order. Missing in sessions saved before it was added, which have none. */
+	checkpoints?: LocalCheckpoint[];
+}
+
+/**
+ * A checkpoint as cut from the log. Only cut so far: it isn't hashed, uploaded or submitted until the Canvas is
+ * connected to the chain, and its hash needs the on-chain session id.
+ */
+export interface LocalCheckpoint {
+	/** Log time it was made at. */
+	at: number;
+	firstAction: number;
+	actionCount: number;
+}
+
+export function checkpointPolicy(session: StoredSession): CheckpointPolicy {
+	return session.checkpointPolicy ?? DEFAULT_POLICY;
 }
 
 export function sessionStatus(session: StoredSession): SessionStatus {
@@ -48,11 +71,14 @@ export function newSession(
 	width: number,
 	height: number,
 	now = Date.now(),
+	policy: CheckpointPolicy = DEFAULT_POLICY,
 ): StoredSession {
 	return {
 		id: crypto.randomUUID(),
 		createdAt: now,
 		status: "open",
+		checkpointPolicy: policy,
+		checkpoints: [],
 		sessionKey: generateSessionKey(),
 		log: {
 			header: {

@@ -6,6 +6,11 @@ import { type Address, UserRejectedRequestError } from "viem";
 import { errorMessage } from "#/chain/errors.ts";
 import { type ArtistSigner, rawKeyArtistSigner } from "#/keys/artist.ts";
 import { useKeyPrompt } from "#/keys/KeyDialog.tsx";
+import {
+	type CheckpointPolicy,
+	describePolicy,
+	formatPolicy,
+} from "#/paint/checkpointPolicy.ts";
 import { PaintDocument } from "#/paint/document.ts";
 import { downloadImage, downloadLog } from "#/paint/export.ts";
 import { upgradeLog } from "#/paint/log.ts";
@@ -14,8 +19,11 @@ import {
 	CANVAS_WIDTH,
 	PaintCanvas,
 } from "#/paint/PaintCanvas.tsx";
+import { CheckpointScheduler } from "./checkpoints.ts";
 import { GasStatus } from "./GasStatus.tsx";
+import { NewSessionForm } from "./NewSessionForm.tsx";
 import {
+	checkpointPolicy,
 	endSession,
 	newSession,
 	resumeSession,
@@ -39,8 +47,8 @@ interface Loaded {
 
 type SaveState = "saved" | "pending" | "failed" | "unavailable";
 
-function start(): Loaded {
-	const session = newSession(CANVAS_WIDTH, CANVAS_HEIGHT);
+function start(policy: CheckpointPolicy): Loaded {
+	const session = newSession(CANVAS_WIDTH, CANVAS_HEIGHT, Date.now(), policy);
 	return {
 		session,
 		doc: PaintDocument.replay(session.log),
@@ -63,6 +71,13 @@ function resume(session: StoredSession): Loaded | undefined {
 	}
 	const { t } = resumeSession(session);
 	return { session, doc, origin: performance.now() - t };
+}
+
+/** Resolves once `doc` has no stroke in progress, as after locking the canvas ends one. */
+async function strokeEnded(doc: PaintDocument): Promise<void> {
+	while (doc.stroking) {
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+	}
 }
 
 /**
@@ -133,14 +148,82 @@ export function DrawPage() {
 		if (!timerRef.current) timerRef.current = setTimeout(save, SAVE_DELAY_MS);
 	}, [save]);
 
+	// Checkpoints: made by the scheduler when its rule says so, checked after every change and on a timer set for when
+	// the next one falls due.
+	const checkpointsRef = useRef<{
+		scheduler: CheckpointScheduler;
+		now: () => number;
+	} | null>(null);
+	const checkpointTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
+		undefined,
+	);
+	const [checkpointCount, setCheckpointCount] = useState(0);
+	const [pendingActions, setPendingActions] = useState(0);
+
+	const checkCheckpoints = useCallback(() => {
+		clearTimeout(checkpointTimerRef.current);
+		checkpointTimerRef.current = undefined;
+		const cp = checkpointsRef.current;
+		if (!cp) return;
+		const now = cp.now();
+		if (cp.scheduler.tick(now)) scheduleSave();
+		setCheckpointCount(cp.scheduler.checkpoints.length);
+		setPendingActions(cp.scheduler.pending);
+		const due = cp.scheduler.dueAt(now);
+		if (due !== null) {
+			checkpointTimerRef.current = setTimeout(checkCheckpoints, due - now);
+		}
+	}, [scheduleSave]);
+
+	const stopCheckpoints = useCallback(() => {
+		clearTimeout(checkpointTimerRef.current);
+		checkpointTimerRef.current = undefined;
+		checkpointsRef.current = null;
+	}, []);
+
+	const onChange = useCallback(() => {
+		scheduleSave();
+		const cp = checkpointsRef.current;
+		if (!cp) return;
+		cp.scheduler.activity(cp.now());
+		checkCheckpoints();
+	}, [scheduleSave, checkCheckpoints]);
+
 	const show = useCallback(
 		(next: Loaded) => {
 			sessionRef.current = next.session;
+			const now = () => Math.round(performance.now() - next.origin);
+			checkpointsRef.current = {
+				scheduler: new CheckpointScheduler(next.session, next.doc, now()),
+				now,
+			};
 			setLoaded(next);
+			checkCheckpoints();
 			void save();
 		},
-		[save],
+		[save, checkCheckpoints],
 	);
+
+	// Set when there is no session to resume: the artist chooses the new session's settings first.
+	const [choosing, setChoosing] = useState(false);
+
+	/**
+	 * Opens a new session with `policy` and shows it. If the artist cancels or opening fails, they go back to the
+	 * settings.
+	 */
+	const startNew = async (policy: CheckpointPolicy) => {
+		setChoosing(false);
+		try {
+			const artist = await openNewSession(signer);
+			setCheckedKey(artist);
+			show(start(policy));
+		} catch (err) {
+			if (!(err instanceof UserRejectedRequestError)) {
+				console.error("Could not open a session", err);
+			}
+			setChoosing(true);
+		}
+	};
 
 	useEffect(() => {
 		let cancelled = false;
@@ -157,22 +240,9 @@ export function DrawPage() {
 			});
 			if (cancelled) return;
 			const resumed = stored && resume(stored);
-			if (resumed) {
-				show(resumed);
-				return;
-			}
-			// A new session is let in only once it is open. If the artist cancels or opening fails, back to the start page.
-			try {
-				const artist = await openNewSession(signer);
-				if (cancelled) return;
-				setCheckedKey(artist);
-				show(start());
-			} catch (err) {
-				if (!(err instanceof UserRejectedRequestError)) {
-					console.error("Could not open a session", err);
-				}
-				if (!cancelled) void navigate({ to: "/", replace: true });
-			}
+			if (resumed) show(resumed);
+			// A new session is let in only once it is open (startNew).
+			else setChoosing(true);
 		})();
 
 		// Save straight away when the page is hidden or closed, rather than after the delay.
@@ -187,8 +257,9 @@ export function DrawPage() {
 			window.removeEventListener("pagehide", flush);
 			document.removeEventListener("visibilitychange", onVisibility);
 			flush();
+			stopCheckpoints();
 		};
-	}, [save, show, signer, navigate]);
+	}, [save, show, stopCheckpoints]);
 
 	const [ending, setEnding] = useState<"finished" | "cancelled" | null>(null);
 	const [endError, setEndError] = useState<string | null>(null);
@@ -208,6 +279,13 @@ export function DrawPage() {
 		const title =
 			status === "finished" ? "Finishing session" : "Cancelling session";
 		const progress = (detail: string) => setPending({ title, detail });
+		if (status === "finished") {
+			// Everything drawn goes into a checkpoint, whatever the rule. Locking the canvas ends a stroke in progress.
+			progress("Making the last checkpoint…");
+			await strokeEnded(loaded.doc);
+			const cp = checkpointsRef.current;
+			if (cp?.scheduler.cutAll(cp.now())) scheduleSave();
+		}
 		try {
 			if (status === "finished")
 				await finalizeOnChain(signer, session, progress);
@@ -215,6 +293,7 @@ export function DrawPage() {
 		} catch (err) {
 			setEnding(null);
 			setPending(null);
+			checkCheckpoints();
 			if (!(err instanceof UserRejectedRequestError)) {
 				console.error(`Could not end the session as ${status}`, err);
 				setEndError(
@@ -225,6 +304,7 @@ export function DrawPage() {
 		}
 
 		progress("Saving…");
+		stopCheckpoints();
 		endSession(session, status);
 		// Save the ended session, then stop saving so nothing makes it current again.
 		await save();
@@ -270,6 +350,15 @@ export function DrawPage() {
 		}
 	};
 
+	if (!loaded && choosing) {
+		return (
+			<NewSessionForm
+				onStart={(policy) => void startNew(policy)}
+				onCancel={() => void navigate({ to: "/" })}
+			/>
+		);
+	}
+
 	if (!loaded) {
 		// The key dialog opens over this while a new session is being opened.
 		return (
@@ -290,11 +379,19 @@ export function DrawPage() {
 					stored={loaded.session}
 					doc={loaded.doc}
 					origin={loaded.origin}
-					onChange={scheduleSave}
+					onChange={onChange}
 					locked={pending !== null}
 					status={SAVE_LABELS[saveState]}
 					headerActions={
 						<>
+							<span
+								className="text-xs text-gray-500 tabular-nums"
+								title={`Checkpoint rule: ${describePolicy(checkpointPolicy(loaded.session))} (${formatPolicy(checkpointPolicy(loaded.session))}). Checkpoints are only cut for now, not sent.`}
+							>
+								{checkpointCount}{" "}
+								{checkpointCount === 1 ? "checkpoint" : "checkpoints"},{" "}
+								{pendingActions} pending
+							</span>
 							<GasStatus
 								sessionKey={loaded.session.sessionKey.address}
 								signer={signer}

@@ -13,7 +13,8 @@
     "format": "biome format",
     "lint": "biome lint",
     "check": "biome check",
-    "test": "vitest run"
+    "test": "vitest run",
+    "checkpoint-sim": "node scripts/checkpoint-sim.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.18",

@@ -164,7 +164,8 @@ it.
   lost.
 
 ### Not settled yet
-- When a checkpoint is made (every N actions, every N seconds, on certain actions).
+- When a checkpoint is made. The Canvas offers several rules to compare, live and on recorded sessions (see
+  [frontend/README.md](frontend/README.md#checkpoint-frequency)).
 - How IPFS files are pinned outside development, and whether the CID is stored separately or derived from the on-chain hash.
 - Indexing final works by perceptual hash (as events) so similar works can be found from the chain alone.
 - The example verifier's analysis method: which behavioral signals it uses and when they add up to `Pass` or `Fail`.

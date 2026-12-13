@@ -104,6 +104,11 @@ export class PaintDocument {
 		}
 	}
 
+	/** Whether a stroke has been begun and not yet ended. */
+	get stroking(): boolean {
+		return this.stroke !== null;
+	}
+
 	/** Starts a stroke. Its points are passed to strokeTo, not read from `stroke.points`. */
 	beginStroke(stroke: StrokeAction): void {
 		if (this.stroke) throw new Error("a stroke is already in progress");
