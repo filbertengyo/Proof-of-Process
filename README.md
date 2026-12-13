@@ -41,7 +41,7 @@ flowchart TB
 | [Canvas app](frontend/README.md)                                             | Drawing app: captures the process, hashes checkpoints, sends the session's transactions                |
 | [`ProofOfProcess`](smart-contract/README.md#proof-of-process-proofofprocess) | Stores each session's checkpoint chain, final perceptual hash, Merkle root and verifiers' verdicts     |
 | IPFS (planned)                                                               | Holds the raw snapshots and stroke logs; their hashes are on-chain                                     |
-| Verifier oracle (planned)                                                    | Off-chain service that judges a finalized session and submits a verdict and a reason to the contract   |
+| [Verifier oracle](oracle/README.md) (stub)                                   | Off-chain service that judges a finalized session and submits a verdict and a reason to the contract   |
 | Dashboard (planned)                                                          | Verifier client, separate from the Canvas: shows the record, the verdicts and their reasons            |
 
 Everything a verifier needs ("is this work recorded, by which address, what was the process?") comes from the chain
@@ -49,10 +49,6 @@ and from files checked against it, so no server has to be trusted.
 
 The proof of concept runs on a private chain (a single geth `--dev` node). A real deployment would run directly on a
 public chain.
-
-> [!NOTE]
-> The stack doesn't match this design yet: it still runs the [drand oracle service](oracle/drand/README.md), which
-> is to be removed. The contracts no longer use drand.
 
 ### On-chain vs off-chain
 Only commitments go on-chain: checkpoint hashes, the chain head, the final work's perceptual hash and the Merkle root
@@ -83,7 +79,7 @@ Two kinds of hash are used side by side:
 A verifier oracle is an off-chain service that judges a finalized session. How it judges is up to whoever implements
 and runs it; the contract only defines how verdicts are submitted and read.
 
-The example verifier oracle in this repo (planned) does the behavioral analysis of the recorded process. It reads the
+The example verifier oracle in this repo ([`oracle/`](oracle/README.md), still a stub) is to do the behavioral analysis of the recorded process. It reads the
 record from the chain, fetches the raw files from IPFS, checks them against the on-chain commitments (each
 `checkpointHash`, the chain head, the Merkle root and the final work's perceptual hash) so that it analyses the data
 that was actually committed, and then analyses the process: stroke timing, pressure, speed and curvature, undo/redo,
@@ -162,12 +158,12 @@ it.
 All configuration lives in one `.env` file in the repo root. `make up` creates it from
 [`.env.example`](.env.example) on first run; edit `.env`, not the example. It is git-ignored.
 
-| Variable(s)                                             | Used by                | Notes                                                              |
-|---------------------------------------------------------|------------------------|--------------------------------------------------------------------|
-| `CHAIN_URL`                                             | frontend               | Opened by the user's browser, so must be reachable from it         |
-| `RPC_URL`, `PRIVATE_KEY`                                | contract deployment    | Optional; default to the local dev chain and its account           |
-| `CONTRACT_<NAME>`                                       | frontend, oracle-drand | Proxy addresses, written by `make up`; don't edit                  |
-| `ORACLE_PRIVATE_KEY`, `ORACLE_START_BLOCK`, `DRAND_URL` | oracle-drand           | Optional; see [oracle/drand](oracle/drand/README.md#configuration) |
+| Variable(s)              | Used by             | Notes                                                        |
+|--------------------------|---------------------|--------------------------------------------------------------|
+| `CHAIN_URL`              | frontend            | Opened by the user's browser, so must be reachable from it   |
+| `RPC_URL`, `PRIVATE_KEY` | contract deployment | Optional; default to the local dev chain and its account     |
+| `CONTRACT_<NAME>`        | frontend, oracle    | Proxy addresses, written by `make up`; don't edit            |
+| `ORACLE_START_BLOCK`     | oracle              | Optional; see [oracle](oracle/README.md#configuration)       |
 
 In `compose.yaml`, each service that reads its own environment loads `.env` with `env_file`. That is how it gets the
 `CONTRACT_*` variables, which change with every new contract. Every other variable a service uses is also listed under

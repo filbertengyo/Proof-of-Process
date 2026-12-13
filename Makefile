@@ -1,5 +1,5 @@
 #   make            lint + test + build everything
-#   make lint       lint all components     (lint-oracle/drand, lint-frontend, ...)
+#   make lint       lint all components     (lint-oracle, lint-frontend, ...)
 #   make test       test all components     (test-frontend, ...)
 #   make build      build all components    (build-frontend, ...)
 #   make fmt        auto-format all components
@@ -11,7 +11,7 @@
 #   make docker     build Docker images via docker compose
 #   make clean      remove build outputs
 
-GO_COMPONENTS := oracle/drand
+GO_COMPONENTS := oracle
 COMPONENTS    := $(GO_COMPONENTS) frontend smart-contract
 DIST          := dist
 

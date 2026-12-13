@@ -1,4 +1,4 @@
-module proof-of-process/oracle/drand/tools
+module proof-of-process/oracle/tools
 
 go 1.27.3
 

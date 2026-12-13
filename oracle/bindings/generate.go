@@ -6,5 +6,5 @@
 // its dependencies stay out of the oracle's build.
 package bindings
 
-//go:generate sh -c "cd ../../../smart-contract && forge build"
-//go:generate go tool -modfile=../tools.mod abigen --v2 --abi ../../../smart-contract/out/DrandOracle.sol/DrandOracle.abi.json --pkg bindings --type DrandOracle --out drandoracle.go
+//go:generate sh -c "cd ../../smart-contract && forge build"
+//go:generate go tool -modfile=../tools.mod abigen --v2 --abi ../../smart-contract/out/ProofOfProcess.sol/ProofOfProcess.abi.json --pkg bindings --type ProofOfProcess --out proofofprocess.go
