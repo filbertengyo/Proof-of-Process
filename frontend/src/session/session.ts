@@ -1,6 +1,6 @@
 // A drawing session as kept in the browser: its log and its session key (see frontend/README.md, "Sessions and keys").
 
-import type { Hex } from "viem";
+import type { Address, Hex } from "viem";
 import { generateSessionKey, type SessionKey } from "#/keys/session.ts";
 import {
 	type CheckpointPolicy,
@@ -39,11 +39,28 @@ export interface StoredSession {
 	finalWorkPHash?: PerceptualHash;
 	/** The session's folder on IPFS, set when the session is finished (finalizeSession's filesCid is `filesCid`). */
 	files?: { rootCid: string; filesCid: Hex };
+	/**
+	 * Where the session was opened on-chain. Set once openSession is confirmed; a session without it was never opened
+	 * (or was stored before the Canvas used the chain) and isn't resumed.
+	 */
+	chain?: OnChain;
+}
+
+/** A session's on-chain identity: what its checkpoint hashes are tied to. */
+export interface OnChain {
+	chainId: bigint;
+	/** The ProofOfProcess proxy. */
+	contract: Address;
+	sessionId: bigint;
+	/** The address that opened the session. */
+	artist: Address;
+	/** Block openSession was mined in, as a lower bound for reading the session's events. */
+	openedAtBlock: bigint;
 }
 
 /**
- * A checkpoint as cut from the log. Its files are uploaded when the session is finished, but it isn't hashed or
- * submitted until the Canvas is connected to the chain: its hash needs the on-chain session id.
+ * A checkpoint as cut from the log. Its hash is computed from the log when it is submitted (see checkpointHashes),
+ * and its files are uploaded when the session is finished.
  */
 export interface LocalCheckpoint {
 	/** Log time it was made at. */

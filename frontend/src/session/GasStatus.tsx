@@ -27,11 +27,14 @@ export function GasStatus({
 	sessionKey,
 	signer,
 	onPending,
+	onFunded,
 }: {
 	sessionKey: Address;
 	signer: ArtistSigner;
 	/** Told when a top-up starts, moves on a step, and ends (with null), so the page can be covered meanwhile. */
 	onPending: (pending: PendingTransaction | null) => void;
+	/** Told after a top-up is confirmed, e.g. so checkpoints waiting for gas go on at once. */
+	onFunded?: () => void;
 }) {
 	const [reading, setReading] = useState<Reading | null>(null);
 	const [unreachable, setUnreachable] = useState(false);
@@ -94,6 +97,7 @@ export function GasStatus({
 			if (receipt.status !== "success")
 				throw new Error("The transfer reverted");
 			setTopUp({ kind: "idle" });
+			onFunded?.();
 		} catch (err) {
 			if (err instanceof UserRejectedRequestError) {
 				setTopUp({ kind: "idle" });

@@ -2,15 +2,10 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-	type Address,
-	type Hex,
-	UserRejectedRequestError,
-	zeroAddress,
-} from "viem";
+import { type Address, UserRejectedRequestError } from "viem";
 import { errorMessage } from "#/chain/errors.ts";
 import { env } from "#/env.ts";
-import { type ArtistSigner, rawKeyArtistSigner } from "#/keys/artist.ts";
+import { rawKeyArtistSigner } from "#/keys/artist.ts";
 import { useKeyPrompt } from "#/keys/KeyDialog.tsx";
 import {
 	type CheckpointPolicy,
@@ -27,11 +22,18 @@ import {
 } from "#/paint/PaintCanvas.tsx";
 import { finalWorkPHash, loadPdq, type PerceptualHash } from "#/paint/phash.ts";
 import { loadStorageProvider } from "#/storage/provider.ts";
-import type { UploadDomain } from "#/storage/sessionFiles.ts";
 import { uploadSession } from "#/storage/upload.ts";
 import { CheckpointScheduler } from "./checkpoints.ts";
 import { GasStatus } from "./GasStatus.tsx";
 import { NewSessionForm } from "./NewSessionForm.tsx";
+import {
+	contractCheckpointChain,
+	finalizeOnChain,
+	openOnChain,
+	resumeCheck,
+	returnLeftover,
+	withdrawOnChain,
+} from "./onChain.ts";
 import {
 	checkpointPolicy,
 	endSession,
@@ -41,6 +43,7 @@ import {
 	sessionStatus,
 } from "./session.ts";
 import { SessionStore } from "./store.ts";
+import { CheckpointSubmitter, type SubmitterState } from "./submitter.ts";
 import {
 	type PendingTransaction,
 	TransactionOverlay,
@@ -66,9 +69,11 @@ function start(policy: CheckpointPolicy): Loaded {
 	};
 }
 
-/** Resumes `session`, or returns undefined if it has ended or its log can't be replayed. */
+/**
+ * Resumes `session`, or returns undefined if it has ended, was never opened on-chain or its log can't be replayed.
+ */
 function resume(session: StoredSession): Loaded | undefined {
-	if (sessionStatus(session) !== "open") return undefined;
+	if (sessionStatus(session) !== "open" || !session.chain) return undefined;
 	let doc: PaintDocument;
 	try {
 		doc = PaintDocument.replay(upgradeLog(session.log));
@@ -88,54 +93,6 @@ async function strokeEnded(doc: PaintDocument): Promise<void> {
 	while (doc.stroking) {
 		await new Promise((resolve) => requestAnimationFrame(resolve));
 	}
-}
-
-/**
- * Opens a new session for the artist and returns their address; throws if it can't be opened, including
- * UserRejectedRequestError if the artist cancels. Until openSession is sent this only asks for the artist key, so it
- * can't fail any other way yet.
- */
-async function openNewSession(signer: ArtistSigner): Promise<Address> {
-	return signer.withAccount(async (account) => account.address);
-}
-
-/**
- * Stand-ins for the chain's values in the upload signature until openSession and the contract are wired up: the
- * signature is real but names no session, so a server that checks it would refuse it. The Kubo dev plugin ignores it.
- */
-const UNOPENED_DOMAIN: UploadDomain = {
-	chainId: 0n,
-	verifyingContract: zeroAddress,
-};
-const UNOPENED_SESSION_ID = 0n;
-
-/**
- * Finalizes `session` on-chain with the final work's perceptual hash and its files' folder; throws if it can't,
- * including UserRejectedRequestError if the artist cancels. Until finalizeSession is sent this only asks for the
- * artist key. Nothing local changes until it succeeds.
- */
-async function finalizeOnChain(
-	signer: ArtistSigner,
-	_session: StoredSession,
-	_pHash: PerceptualHash,
-	_filesCid: Hex,
-	progress: (detail: string) => void,
-): Promise<void> {
-	progress("Waiting for your artist key…");
-	await signer.withAccount(async () => {});
-}
-
-/**
- * Withdraws `session` on-chain; throws if it can't, including UserRejectedRequestError if the artist cancels. Until
- * withdrawSession is sent this only asks for the artist key. Nothing local changes until it succeeds.
- */
-async function withdrawOnChain(
-	signer: ArtistSigner,
-	_session: StoredSession,
-	progress: (detail: string) => void,
-): Promise<void> {
-	progress("Waiting for your artist key…");
-	await signer.withAccount(async () => {});
 }
 
 export function DrawPage() {
@@ -189,7 +146,10 @@ export function DrawPage() {
 		const cp = checkpointsRef.current;
 		if (!cp) return;
 		const now = cp.now();
-		if (cp.scheduler.tick(now)) scheduleSave();
+		if (cp.scheduler.tick(now)) {
+			scheduleSave();
+			submitterRef.current?.kick();
+		}
 		setCheckpointCount(cp.scheduler.checkpoints.length);
 		setPendingActions(cp.scheduler.pending);
 		const due = cp.scheduler.dueAt(now);
@@ -203,6 +163,40 @@ export function DrawPage() {
 		checkpointTimerRef.current = undefined;
 		checkpointsRef.current = null;
 	}, []);
+
+	// Sends the checkpoints to the chain in the background, as they are made.
+	const submitterRef = useRef<CheckpointSubmitter | null>(null);
+	const [submitted, setSubmitted] = useState<{
+		confirmed: number;
+		state: SubmitterState;
+	} | null>(null);
+
+	const stopSubmitter = useCallback(() => {
+		submitterRef.current?.stop();
+		submitterRef.current = null;
+	}, []);
+
+	const startSubmitter = useCallback(
+		(session: StoredSession) => {
+			stopSubmitter();
+			if (!session.chain) return;
+			const submitter = new CheckpointSubmitter(
+				session,
+				session.chain,
+				contractCheckpointChain(session, session.chain),
+			);
+			const update = () =>
+				setSubmitted({
+					confirmed: submitter.confirmed,
+					state: submitter.state,
+				});
+			submitter.subscribe(update);
+			submitterRef.current = submitter;
+			update();
+			submitter.start();
+		},
+		[stopSubmitter],
+	);
 
 	const onChange = useCallback(() => {
 		scheduleSave();
@@ -222,14 +216,17 @@ export function DrawPage() {
 			};
 			setLoaded(next);
 			checkCheckpoints();
+			startSubmitter(next.session);
 			void save();
 		},
-		[save, checkCheckpoints],
+		[save, checkCheckpoints, startSubmitter],
 	);
 
 	// Set when there is no session to resume: the artist chooses the new session's settings first.
 	const [choosing, setChoosing] = useState(false);
 	const [startError, setStartError] = useState<string | null>(null);
+	// What opening a new session is waiting for, shown instead of the canvas until it is open.
+	const [opening, setOpening] = useState<string | null>(null);
 
 	/**
 	 * Opens a new session with `policy` and shows it. If the artist cancels or opening fails, they go back to the
@@ -249,11 +246,17 @@ export function DrawPage() {
 			setChoosing(true);
 			return;
 		}
+		const next = start(policy);
 		try {
-			const artist = await openNewSession(signer);
-			setCheckedKey(artist);
-			show(start(policy));
+			// Stored before openSession is sent, so the session key, which openSession funds, can't be lost to a
+			// closed tab. Not current yet: an unopened session is never resumed.
+			await storeRef.current?.keep(next.session);
+			next.session.chain = await openOnChain(signer, next.session, setOpening);
+			setCheckedKey(next.session.chain.artist);
+			setOpening(null);
+			show(next);
 		} catch (err) {
+			setOpening(null);
 			if (!(err instanceof UserRejectedRequestError)) {
 				console.error("Could not open a session", err);
 				setStartError(`Could not open the session: ${errorMessage(err)}`);
@@ -275,8 +278,23 @@ export function DrawPage() {
 				console.error("Could not load the saved session", err);
 				return undefined;
 			});
+			// The chain has the last word: a session that already ended there is recorded as ended here (so it can't
+			// be withdrawn after being finalized), and one on another chain or contract can't go on.
+			const check =
+				stored?.chain && sessionStatus(stored) === "open"
+					? await resumeCheck(stored.chain)
+					: undefined;
+			if (stored && (check === "finished" || check === "cancelled")) {
+				endSession(stored, check);
+				try {
+					await storeRef.current?.save(stored);
+					await storeRef.current?.clearCurrent();
+				} catch (err) {
+					console.error("Could not save the ended session", err);
+				}
+			}
 			if (cancelled) return;
-			const resumed = stored && resume(stored);
+			const resumed = stored && check === "resume" ? resume(stored) : undefined;
 			if (resumed) show(resumed);
 			// A new session is let in only once it is open (startNew).
 			else setChoosing(true);
@@ -295,8 +313,9 @@ export function DrawPage() {
 			document.removeEventListener("visibilitychange", onVisibility);
 			flush();
 			stopCheckpoints();
+			stopSubmitter();
 		};
-	}, [save, show, stopCheckpoints]);
+	}, [save, show, stopCheckpoints, stopSubmitter]);
 
 	const [ending, setEnding] = useState<"finished" | "cancelled" | null>(null);
 	const [endError, setEndError] = useState<string | null>(null);
@@ -310,7 +329,8 @@ export function DrawPage() {
 	 */
 	const end = async (status: "finished" | "cancelled") => {
 		const session = sessionRef.current;
-		if (!session || !loaded || ending) return;
+		const onChain = session?.chain;
+		if (!session || !onChain || !loaded || ending) return;
 		setEnding(status);
 		setEndError(null);
 		const title =
@@ -327,6 +347,11 @@ export function DrawPage() {
 		let files: StoredSession["files"];
 		try {
 			if (status === "finished") {
+				// finalizeSession needs every checkpoint on-chain, including the last one just made.
+				const submitter = submitterRef.current;
+				if (!submitter) throw new Error("checkpoints aren't being sent");
+				progress("Sending the last checkpoints…");
+				await submitter.settled();
 				// After the last checkpoint, so the image is exactly the committed actions.
 				progress("Hashing the final image…");
 				pHash = finalWorkPHash(await loadPdq(), loaded.doc);
@@ -334,13 +359,22 @@ export function DrawPage() {
 				const stored = await uploadSession(session, {
 					provider: await loadStorageProvider(),
 					gatewayUrl: env("IPFS_GATEWAY_URL"),
-					domain: UNOPENED_DOMAIN,
-					sessionId: UNOPENED_SESSION_ID,
+					domain: {
+						chainId: onChain.chainId,
+						verifyingContract: onChain.contract,
+					},
+					sessionId: onChain.sessionId,
 					progress,
 				});
 				files = { rootCid: stored.rootCid, filesCid: stored.filesCid };
-				await finalizeOnChain(signer, session, pHash, files.filesCid, progress);
-			} else await withdrawOnChain(signer, session, progress);
+				await finalizeOnChain(
+					signer,
+					onChain,
+					pHash.hash,
+					files.filesCid,
+					progress,
+				);
+			} else await withdrawOnChain(signer, onChain, progress);
 		} catch (err) {
 			setEnding(null);
 			setPending(null);
@@ -356,6 +390,7 @@ export function DrawPage() {
 
 		progress("Saving…");
 		stopCheckpoints();
+		stopSubmitter();
 		endSession(session, status);
 		if (pHash) session.finalWorkPHash = pHash;
 		if (files) session.files = files;
@@ -368,6 +403,7 @@ export function DrawPage() {
 			// Not fatal: a stored session that has ended is never resumed.
 			console.error("Could not clear the current session", err);
 		}
+		await returnLeftover(session, onChain, progress);
 		if (status === "finished") {
 			progress("Downloading the image and the log…");
 			await downloadImage(loaded.doc, session.log);
@@ -418,7 +454,7 @@ export function DrawPage() {
 		return (
 			<>
 				<div className="grid h-screen place-items-center text-sm text-gray-500">
-					Loading session…
+					{opening ? `Opening the session: ${opening}` : "Loading session…"}
 				</div>
 				{dialog}
 			</>
@@ -440,16 +476,32 @@ export function DrawPage() {
 						<>
 							<span
 								className="text-xs text-gray-500 tabular-nums"
-								title={`Checkpoint rule: ${describePolicy(checkpointPolicy(loaded.session))} (${formatPolicy(checkpointPolicy(loaded.session))}). Checkpoints are only cut for now, not sent.`}
+								title={`Checkpoint rule: ${describePolicy(checkpointPolicy(loaded.session))} (${formatPolicy(checkpointPolicy(loaded.session))}).${loaded.session.chain ? ` On-chain session ${loaded.session.chain.sessionId}.` : ""}`}
 							>
 								{checkpointCount}{" "}
-								{checkpointCount === 1 ? "checkpoint" : "checkpoints"},{" "}
-								{pendingActions} pending
+								{checkpointCount === 1 ? "checkpoint" : "checkpoints"} (
+								{submitted?.confirmed ?? 0} on-chain), {pendingActions}{" "}
+								{pendingActions === 1 ? "action" : "actions"} waiting
 							</span>
+							{submitted &&
+								(submitted.state.kind === "stalled" ||
+									submitted.state.kind === "failed") && (
+									<span
+										className={`max-w-xs truncate text-xs ${submitted.state.kind === "failed" ? "text-red-700" : "text-amber-700"}`}
+										title={submitted.state.reason}
+									>
+										{submitted.state.kind === "failed"
+											? "Checkpoints stopped"
+											: submitted.state.outOfFunds
+												? "Checkpoints waiting for gas"
+												: "Checkpoints retrying"}
+									</span>
+								)}
 							<GasStatus
 								sessionKey={loaded.session.sessionKey.address}
 								signer={signer}
 								onPending={setPending}
+								onFunded={() => submitterRef.current?.kick()}
 							/>
 							{checkedKey && (
 								<span

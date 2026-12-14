@@ -225,7 +225,11 @@ make up        # start everything (deploys contracts, rebuilds images)
 make contracts # redeploy contracts to the running chain and apply the new addresses, without rebuilding
 make restart   # apply .env changes to the running stack, without deploying or rebuilding
 make down      # stop everything
+make account   # create a dev-chain key with 10 ETH, to paste into the Canvas as the artist key
 ```
+
+`make account ADDRESS=0x…` funds an existing address instead, and `ETH=…` changes the amount. It sends from geth's
+unlocked `--dev` account, so it only works on the dev chain.
 
 `make up` runs in order:
 1. Starts the dev chain.

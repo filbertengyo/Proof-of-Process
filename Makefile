@@ -8,6 +8,7 @@
 #   make restart    apply .env changes to the running stack, without rebuilding
 #   make down       stop the stack
 #   make chain      start only the dev chain
+#   make account    create and fund a dev-chain key for the Canvas (ADDRESS=0x.. funds an existing one, ETH=10)
 #   make docker     build Docker images via docker compose
 #   make clean      remove build outputs
 
@@ -16,7 +17,7 @@ COMPONENTS    := $(GO_COMPONENTS) frontend smart-contract
 DIST          := dist
 
 .DEFAULT_GOAL := all
-.PHONY: all help lint test build fmt up contracts restart down chain docker clean \
+.PHONY: all help lint test build fmt up contracts restart down chain account docker clean \
 	$(addprefix lint-,$(COMPONENTS)) \
 	$(addprefix test-,$(COMPONENTS)) \
 	$(addprefix build-,$(COMPONENTS)) \
@@ -116,6 +117,10 @@ down:
 
 chain: .env
 	$(COMPOSE) up -d chain
+
+# Funds a key from geth's unlocked --dev account; see scripts/dev_account.sh.
+account:
+	@ETH="$(ETH)" scripts/dev_account.sh $(ADDRESS)
 
 # ---- Misc -------------------------------------------------------------------
 

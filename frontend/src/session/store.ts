@@ -51,6 +51,13 @@ export class SessionStore {
 		return done(tx);
 	}
 
+	/** Saves `session` without making it the current one, as for a session that isn't open on-chain yet. */
+	keep(session: StoredSession): Promise<void> {
+		const tx = this.db.transaction(SESSIONS, "readwrite");
+		tx.objectStore(SESSIONS).put(session);
+		return done(tx);
+	}
+
 	/** Forgets which session is current, so the next load starts a new one. The session itself stays stored. */
 	clearCurrent(): Promise<void> {
 		const tx = this.db.transaction(META, "readwrite");
