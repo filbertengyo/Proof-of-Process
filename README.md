@@ -36,13 +36,14 @@ flowchart TB
     V -->|"fetch files, check against hashes"| IPFS
 ```
 
-| Component                                                                    | Role                                                                                                   |
-|------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|
-| [Canvas app](frontend/README.md)                                             | Drawing app: captures the process, hashes checkpoints, sends the session's transactions                |
-| [`ProofOfProcess`](smart-contract/README.md#proof-of-process-proofofprocess) | Stores each session's checkpoint chain, final perceptual hash, files' CID and verifiers' verdicts      |
-| [IPFS](#ipfs) (dev node only)                                                | Holds the raw process log, one slice per checkpoint; their hashes are on-chain                         |
-| [Verifier oracle](oracle/README.md) (example)                                | Off-chain service that judges a finalized session and submits a verdict and a reason to the contract   |
-| Dashboard (planned)                                                          | Verifier client, separate from the Canvas: shows the record, the verdicts and their reasons            |
+| Component                                                                       | Role                                                                                                 |
+|---------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| [Canvas app](frontend/README.md)                                                | Drawing app: captures the process, hashes checkpoints, sends the session's transactions              |
+| [`ProofOfProcess`](smart-contract/README.md#proof-of-process-proofofprocess)    | Stores each session's checkpoint chain, final perceptual hash, files' CID and verifiers' verdicts    |
+| [IPFS](#ipfs) (dev node only)                                                   | Holds the raw process log, one slice per checkpoint; their hashes are on-chain                       |
+| [Storage provider plugin](frontend/README.md#storage-provider-plugin) (planned) | Deployer-supplied module the Canvas loads at runtime to upload a session's files; none is built in   |
+| [Verifier oracle](oracle/README.md) (example)                                   | Off-chain service that judges a finalized session and submits a verdict and a reason to the contract |
+| Dashboard (planned)                                                             | Verifier client, separate from the Canvas: shows the record, the verdicts and their reasons          |
 
 Everything a verifier needs ("is this work recorded, by which address, what was the process?") comes from the chain
 and from files checked against it, so no server has to be trusted.
@@ -154,15 +155,16 @@ The contract has no admin or other runtime role. Anyone can open a session; only
 it.
 
 ### Trust model
-| Party                       | Trusted for                                     | If it misbehaves                                                                                        |
-|-----------------------------|-------------------------------------------------|---------------------------------------------------------------------------------------------------------|
-| Canvas / artist's device    | Honest capture of the process and its timing    | Can record a fake or pre-made process; the chain only guarantees the record wasn't changed afterwards   |
-| Session key                 | Its session's checkpoints                       | If leaked (XSS, malware), can corrupt that session's chain and lose its ETH; can't finalize or withdraw |
-| Artist key (pasted for now) | The artist's sessions                           | While pasted into the page, anything running there can steal it; MetaMask will remove that exposure     |
-| Chain                       | Ordering, timestamps and keeping history        | On the proof of concept's single node, the operator controls all three; a public chain removes this    |
-| Proxy owner (deployer)      | Contract code                                   | Can upgrade the contracts to any code; "no admin" means no runtime role, not no point of trust          |
-| IPFS pinning                | Keeping files available                         | Can lose files but not alter them unnoticed                                                             |
-| Verifier oracle             | Its own verdicts, only by those who trust it    | Can give wrong or dishonest verdicts; can't change the record or other verifiers' verdicts              |
+| Party                       | Trusted for                                  | If it misbehaves                                                                                            |
+|-----------------------------|----------------------------------------------|-------------------------------------------------------------------------------------------------------------|
+| Canvas / artist's device    | Honest capture of the process and its timing | Can record a fake or pre-made process; the chain only guarantees the record wasn't changed afterwards       |
+| Session key                 | Its session's checkpoints                    | If leaked (XSS, malware), can corrupt that session's chain and lose its ETH; can't finalize or withdraw     |
+| Artist key (pasted for now) | The artist's sessions                        | While pasted into the page, anything running there can steal it; MetaMask will remove that exposure         |
+| Chain                       | Ordering, timestamps and keeping history     | On the proof of concept's single node, the operator controls all three; a public chain removes this         |
+| Proxy owner (deployer)      | Contract code                                | Can upgrade the contracts to any code; "no admin" means no runtime role, not no point of trust              |
+| IPFS pinning                | Keeping files available                      | Can lose files but not alter them unnoticed                                                                 |
+| Storage provider plugin     | Uploading the session's files                | Can lose files but not alter them unnoticed; runs in the page, so as trusted as whoever serves the frontend |
+| Verifier oracle             | Its own verdicts, only by those who trust it | Can give wrong or dishonest verdicts; can't change the record or other verifiers' verdicts                  |
 
 ### Limitations
 - Someone can trace another artist's work in the Canvas and produce a fully valid record. The checkpoints show the
@@ -180,7 +182,8 @@ it.
 ### Not settled yet
 - When a checkpoint is made. The Canvas offers several rules to compare, live and on recorded sessions (see
   [frontend/README.md](frontend/README.md#checkpoint-frequency)).
-- How IPFS files are pinned outside development.
+- The storage provider plugin's exact interface (see
+  [frontend/README.md](frontend/README.md#storage-provider-plugin)).
 - Indexing final works by perceptual hash (as events) so similar works can be found from the chain alone.
 - The example verifier's analysis method beyond its first simple rules (see [oracle/README.md](oracle/README.md#analysis)):
   speed and curvature, tracing, replay.
@@ -254,8 +257,15 @@ doesn't fetch content it doesn't have. Its data is kept in the `ipfsdata` volume
   subdomain URLs (`<cid>.ipfs.localhost`).
 
 These settings are made by [`ipfs/init.d/dev-config.sh`](ipfs/init.d/dev-config.sh), which runs on every start of the
-service. A public deployment would use a pinning service or a node on the public network instead, with uploads going
-through something that authenticates them rather than an open admin API.
+service.
+
+The Canvas doesn't upload to this node itself: it hands the session's files to a
+[storage provider plugin](frontend/README.md#storage-provider-plugin). For development, a plugin for this node (its
+`dag/import` RPC) is planned, kept outside the frontend's code.
+
+Outside development, keeping files pinned is the deployment's job: whoever runs it picks a provider that keeps them
+available (a pinning service, their own node on the public network, …) and installs a plugin for it, the same way
+they pick the chain's RPC node. Keeping files alive if that provider drops them is out of scope.
 
 The frontend writes the browser-facing variables to `/env.json` when its container starts, so nothing
 environment-specific is built into the image (see [frontend/README.md](frontend/README.md#runtime-configuration)).

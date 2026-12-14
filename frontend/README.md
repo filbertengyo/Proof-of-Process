@@ -25,12 +25,13 @@ const counter = env("CONTRACT_COUNTER");
 
 The app uses these:
 
-| Variable           | Contents                                                                       |
-|--------------------|--------------------------------------------------------------------------------|
-| `CHAIN_URL`        | The chain's JSON-RPC endpoint. The chain ID is read from it with `eth_chainId` |
-| `CONTRACT_<NAME>`  | A contract's proxy address, written to the root `.env` by `make up`            |
-| `IPFS_API_URL`     | IPFS RPC API for uploading a session's files (not used yet)                    |
-| `IPFS_GATEWAY_URL` | IPFS gateway for reading files back (not used yet)                             |
+| Variable               | Contents                                                                       |
+|------------------------|--------------------------------------------------------------------------------|
+| `CHAIN_URL`            | The chain's JSON-RPC endpoint. The chain ID is read from it with `eth_chainId` |
+| `CONTRACT_<NAME>`      | A contract's proxy address, written to the root `.env` by `make up`            |
+| `IPFS_API_URL`         | IPFS RPC API, read by the dev storage provider plugin (planned)                |
+| `IPFS_GATEWAY_URL`     | IPFS gateway for reading files back (not used yet)                             |
+| `STORAGE_PROVIDER_URL` | URL of the [storage provider plugin](#storage-provider-plugin) (planned)       |
 
 > [!WARNING]
 > **Every** environment variable of the container is written to `env.json`, unfiltered, and `/env.json` is public:
@@ -153,6 +154,71 @@ What the simulation assumes:
 - The session is finished right after its last action.
 - Times run to when a checkpoint is made, not to when it is confirmed on-chain. Latency, failed transactions and
   hashing or upload time need live runs.
+
+## Storage provider plugin
+
+Planned, not implemented yet. The Canvas has no built-in way to upload a session's files. It builds them itself (the
+files, the session's folder and every CID, packed as a CAR) and hands the CAR to a **storage provider plugin**: an ES
+module supplied by whoever runs the deployment and loaded at runtime from the URL in `STORAGE_PROVIDER_URL` (e.g.
+`/plugins/kubo.js`). There is no fallback: if the variable isn't set, or the plugin can't be loaded, doesn't match the
+interface or fails, the Canvas shows an error.
+
+- **Served from the frontend's own origin**, so the image stays generic and a deployment picks its provider without
+  rebuilding. Plugins aren't loaded from other origins or chosen by the artist. The production image will have a
+  mount point, `/plugins`, linked to `/usr/share/nginx/html/plugins`: mount a directory holding the plugin there and
+  set `STORAGE_PROVIDER_URL=/plugins/<file>.js`. A plugin that isn't there will be a 404, not the app's `index.html`.
+  In development, `ipfs/plugin/` is mounted into `/app/public/plugins`, which Vite serves at `/plugins`, and
+  `.env.example` sets `STORAGE_PROVIDER_URL` to the dev plugin.
+- **A missing or broken plugin blocks the artist before the session is opened on-chain**, so no one pays for a
+  session whose files can't be uploaded. Pages that only read don't need it.
+- **Runs as normal code in the page**, imported and called directly, with no sandbox. Isolating it wouldn't protect
+  much, since it comes from whoever already serves the whole frontend, and a sandboxed iframe sends `Origin: null`,
+  which many providers' CORS rejects.
+- **It reads its own settings from `/env.json`**, which is always served at that path, so a deployment configures
+  its plugin with the frontend container's environment like everything else. The dev plugin, for example, reads
+  `IPFS_API_URL`; the Canvas itself doesn't use that variable. The plugin's settings are public like the rest of
+  `env.json`.
+- **One self-contained module.** A plugin can't import the Canvas's dependencies. A simple one is a single plain JS
+  file with no build; one that needs an SDK bundles it into a single file (e.g. with esbuild).
+- **Integrity doesn't depend on it.** Every CID is computed by the Canvas, and before `finalizeSession` it checks that
+  the gateway (`IPFS_GATEWAY_URL`) serves the session's folder. A faulty or malicious plugin can lose files, not alter
+  them unnoticed.
+- **Every upload carries a session key signature.** The Canvas signs EIP-712 typed data and passes the signature
+  with the CAR:
+  - domain `{ name: "ProofOfProcess", version: "1", chainId, verifyingContract }`, where `verifyingContract` is the
+    `ProofOfProcess` proxy;
+  - type `Upload(uint256 sessionId, bytes32 filesCid)`, with `filesCid` as the folder CID's sha2-256 digest, the form
+    the contract stores.
+
+  A plugin talking to a server in front of the storage can forward it. The server recovers the signer, checks with
+  `verifyWork` that it is the session key of an open session, and checks that the CAR's root has the fixed CID type
+  and the signed digest. It must also enforce its own byte limit by counting what it receives, and reject CARs with
+  blocks the root doesn't link to; otherwise a valid signature could carry unrelated data along. The size isn't
+  signed: the CID already fixes the content. So only real sessions can store files, without accounts, and a leaked
+  signature can only re-upload the same content. Plugins that don't need the signature ignore it.
+- **The interface never hands it a key**, only the finished signature. This is an interface boundary, not a security
+  one: without a sandbox the plugin can read anything the page can.
+- **Files are uploaded once, when the session is finished, and finishing waits for it.** Until then they exist only
+  in the browser, with the session. After the last checkpoint the Canvas packs every file and the session's folder
+  into one CAR, hands it to the plugin and waits for the upload and the gateway check, under the finishing overlay.
+  Only then does it send `finalizeSession`. If either fails, finishing stops with an error and the session stays
+  open, so the artist can try again.
+- **Pinning is the provider's job.** Whatever the plugin uploads to must keep the files available; the project
+  doesn't pin them anywhere else.
+- **Its credentials are public**, like everything in `env.json`: anyone who loads the site can read the plugin. A
+  provider that needs secret credentials needs a server in front of it.
+- **Trust.** The plugin runs in the page that holds the session key and, while pasted, the artist key. Whoever serves
+  the frontend can already read those, so a plugin from the deployer adds no new trusted party; it does mean a
+  deployer must read the plugins they install.
+
+Not settled yet:
+- The module's shape: default or named export, whether it may have an async setup step, what the Canvas checks to
+  accept it, and whether it declares an interface version.
+- The exact interface (roughly `upload(car, { sessionId, rootCid, signature })`), which follows from the above.
+
+For development, a plugin for the compose IPFS node (`dag/import`) is planned in `ipfs/plugin/`, as
+one plain JS file. It assumes the node's API is open, as the dev setup has it (no token; reachable on `127.0.0.1`
+only).
 
 ## Sessions and keys
 
