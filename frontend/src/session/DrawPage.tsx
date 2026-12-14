@@ -2,8 +2,14 @@
 
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type Address, UserRejectedRequestError } from "viem";
+import {
+	type Address,
+	type Hex,
+	UserRejectedRequestError,
+	zeroAddress,
+} from "viem";
 import { errorMessage } from "#/chain/errors.ts";
+import { env } from "#/env.ts";
 import { type ArtistSigner, rawKeyArtistSigner } from "#/keys/artist.ts";
 import { useKeyPrompt } from "#/keys/KeyDialog.tsx";
 import {
@@ -21,6 +27,8 @@ import {
 } from "#/paint/PaintCanvas.tsx";
 import { finalWorkPHash, loadPdq, type PerceptualHash } from "#/paint/phash.ts";
 import { loadStorageProvider } from "#/storage/provider.ts";
+import type { UploadDomain } from "#/storage/sessionFiles.ts";
+import { uploadSession } from "#/storage/upload.ts";
 import { CheckpointScheduler } from "./checkpoints.ts";
 import { GasStatus } from "./GasStatus.tsx";
 import { NewSessionForm } from "./NewSessionForm.tsx";
@@ -92,14 +100,25 @@ async function openNewSession(signer: ArtistSigner): Promise<Address> {
 }
 
 /**
- * Finalizes `session` on-chain with the final work's perceptual hash; throws if it can't, including
- * UserRejectedRequestError if the artist cancels. Until finalizeSession is sent this only asks for the artist key.
- * Nothing local changes until it succeeds.
+ * Stand-ins for the chain's values in the upload signature until openSession and the contract are wired up: the
+ * signature is real but names no session, so a server that checks it would refuse it. The Kubo dev plugin ignores it.
+ */
+const UNOPENED_DOMAIN: UploadDomain = {
+	chainId: 0n,
+	verifyingContract: zeroAddress,
+};
+const UNOPENED_SESSION_ID = 0n;
+
+/**
+ * Finalizes `session` on-chain with the final work's perceptual hash and its files' folder; throws if it can't,
+ * including UserRejectedRequestError if the artist cancels. Until finalizeSession is sent this only asks for the
+ * artist key. Nothing local changes until it succeeds.
  */
 async function finalizeOnChain(
 	signer: ArtistSigner,
 	_session: StoredSession,
 	_pHash: PerceptualHash,
+	_filesCid: Hex,
 	progress: (detail: string) => void,
 ): Promise<void> {
 	progress("Waiting for your artist key…");
@@ -222,8 +241,10 @@ export function DrawPage() {
 		setStartError(null);
 		try {
 			await loadStorageProvider();
+			// Needed to check the upload when finishing: refuse now rather than after the session is paid for.
+			env("IPFS_GATEWAY_URL");
 		} catch (err) {
-			console.error("The storage provider plugin can't be used", err);
+			console.error("The session's files couldn't be stored", err);
 			setStartError(errorMessage(err));
 			setChoosing(true);
 			return;
@@ -303,12 +324,22 @@ export function DrawPage() {
 			if (cp?.scheduler.cutAll(cp.now())) scheduleSave();
 		}
 		let pHash: PerceptualHash | undefined;
+		let files: StoredSession["files"];
 		try {
 			if (status === "finished") {
 				// After the last checkpoint, so the image is exactly the committed actions.
 				progress("Hashing the final image…");
 				pHash = finalWorkPHash(await loadPdq(), loaded.doc);
-				await finalizeOnChain(signer, session, pHash, progress);
+				// The files must be stored and fetchable before the session is finalized with their folder.
+				const stored = await uploadSession(session, {
+					provider: await loadStorageProvider(),
+					gatewayUrl: env("IPFS_GATEWAY_URL"),
+					domain: UNOPENED_DOMAIN,
+					sessionId: UNOPENED_SESSION_ID,
+					progress,
+				});
+				files = { rootCid: stored.rootCid, filesCid: stored.filesCid };
+				await finalizeOnChain(signer, session, pHash, files.filesCid, progress);
 			} else await withdrawOnChain(signer, session, progress);
 		} catch (err) {
 			setEnding(null);
@@ -327,6 +358,7 @@ export function DrawPage() {
 		stopCheckpoints();
 		endSession(session, status);
 		if (pHash) session.finalWorkPHash = pHash;
+		if (files) session.files = files;
 		// Save the ended session, then stop saving so nothing makes it current again.
 		await save();
 		sessionRef.current = null;
@@ -354,7 +386,7 @@ export function DrawPage() {
 		}
 		if (
 			window.confirm(
-				"Finish this session? The drawing can't be changed after this. You'll be asked for your artist key, then the final image and the process log will be downloaded.",
+				"Finish this session? The drawing can't be changed after this. The session's files will be uploaded to IPFS, you'll be asked for your artist key, then the final image and the process log will be downloaded.",
 			)
 		) {
 			void end("finished");

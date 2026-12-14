@@ -30,7 +30,7 @@ The app uses these:
 | `CHAIN_URL`            | The chain's JSON-RPC endpoint. The chain ID is read from it with `eth_chainId`          |
 | `CONTRACT_<NAME>`      | A contract's proxy address, written to the root `.env` by `make up`                     |
 | `IPFS_API_URL`         | IPFS RPC API, read by the dev storage provider plugin, not the app itself               |
-| `IPFS_GATEWAY_URL`     | IPFS gateway for reading files back (not used yet)                                      |
+| `IPFS_GATEWAY_URL`     | IPFS gateway the Canvas checks a finished session's upload with                         |
 | `STORAGE_PROVIDER_URL` | URL of the [storage provider plugin](#storage-provider-plugin), e.g. `/plugins/kubo.js` |
 
 > [!WARNING]
@@ -96,7 +96,9 @@ matches the contract.
 
 The format is specified in the [root README](../README.md#checkpoints). `src/paint/checkpoint.ts` implements it. The
 Canvas already cuts checkpoints while the artist draws (see [Checkpoint frequency](#checkpoint-frequency)) and stores
-them with the session, but doesn't hash, upload or submit them yet: the hash needs the on-chain session id.
+them with the session. When the session is finished it uploads their files (see
+[Storage provider plugin](#storage-provider-plugin)), but it doesn't hash or submit them yet: the hash needs the
+on-chain session id.
 
 - A stroke is in the log from pointerdown, so `finishedActions(log, stroking)` leaves out the last action while one
   is being drawn.
@@ -169,8 +171,15 @@ runs the deployment and loaded at runtime from the URL in `STORAGE_PROVIDER_URL`
 no fallback: if the variable isn't set, or the plugin can't be loaded, doesn't match the interface or fails, the
 Canvas shows an error.
 
-The loader (`src/storage/provider.ts`) and the dev plugin exist. Building the CAR, signing it and uploading it at
-finish don't yet: they come with `openSession` and `finalizeSession`.
+This works, but without the chain yet: the upload signature uses stand-ins for the chain id, the contract and the
+session id (all zero), and `finalizeSession` isn't sent, so the folder's CID is only kept with the session in the
+browser (`files`). The code:
+- `src/storage/provider.ts` loads and checks the plugin.
+- `src/storage/sessionFiles.ts` builds the folder with `ipfs-unixfs-importer`'s `unixfs-v1-2025` profile (CIDv1, raw
+  leaves, sha2-256; small files give the same CIDs as Kubo, which a test checks), packs it into a CAR with
+  `@ipld/car`, and signs the upload.
+- `src/storage/upload.ts` hands the CAR to the plugin, then fetches every file back from the gateway and compares
+  it byte for byte. A file the gateway doesn't serve is asked for 3 times, 2 s apart.
 
 - **Served from the frontend's own origin**, so the image stays generic and a deployment picks its provider without
   rebuilding. Plugins aren't loaded from other origins or chosen by the artist. The production image has a mount
@@ -271,13 +280,15 @@ The Canvas uses two keys:
   every `submitCheckpoint` without asking the artist. It is stored in the browser (IndexedDB), with the session's log,
   so a reload resumes the session (`src/session/`). A `resume` action in the log marks where, and its time includes
   how long the page was closed. Earlier sessions stay stored.
-- **Ending a session.** "Finish session" and "Cancel session" ask for the artist key first: that is where
-  `finalizeSession` and `withdrawSession` will be sent. The canvas is locked from then on, so nothing drawn while the
-  transaction is pending is left out of what it commits to. Only once that succeeds is the session marked ended in
-  the browser and the artist sent back to the start page; if they cancel or it fails, the canvas unlocks, nothing
-  else changes, and they stay on the page. Finishing first computes the [perceptual hash](#perceptual-hash), also
-  downloads the final image and the process log, and isn't possible while the canvas is empty or a single colour. Ended sessions stay stored but are never resumed, so opening `/draw` again
-  starts a new session.
+- **Ending a session.** "Finish session" and "Cancel session" lock the canvas first, so nothing drawn while they
+  run is left out of what the session commits to. Finishing then makes the last checkpoint, computes the
+  [perceptual hash](#perceptual-hash) and uploads the session's files (see
+  [Storage provider plugin](#storage-provider-plugin)). Both then ask for the artist key: that is where
+  `finalizeSession` and `withdrawSession` will be sent. Only once every step succeeds is the session marked ended in
+  the browser and the artist sent back to the start page; if a step fails or the artist cancels, the canvas unlocks,
+  nothing else changes, and they stay on the page. Finishing also downloads the final image and the process log, and
+  isn't possible while the canvas is empty or a single colour. Ended sessions stay stored but are never resumed, so
+  opening `/draw` again starts a new session.
 
 - **While an artist transaction is underway** (finishing, cancelling, a top-up) the page is covered by an overlay that
   says what is happening, and everything under it is inert, so nothing can be changed until it succeeds or fails

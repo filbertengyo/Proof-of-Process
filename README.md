@@ -88,8 +88,8 @@ exactly.
   test cases whose hashes were computed with Foundry's `cast`, independently of any implementation. Every
   implementation should check itself against it.
 - **Where the files are.** A session's files are one IPFS folder holding `<index>/header.json` and
-  `<index>/slice.json` for each checkpoint. The Canvas uploads each checkpoint's files as it makes them and links
-  them into the folder, then records the folder's CID when it finalizes the session, as `filesCid`: the 32-byte
+  `<index>/slice.json` for each checkpoint. When the session is finished, the Canvas builds the folder (as a
+  standard UnixFS import), uploads it, and records its CID when it finalizes the session, as `filesCid`: the 32-byte
   sha2-256 digest of the CID, which is always CIDv1, dag-pb, sha2-256 (the IPFS defaults for a folder). A CID names
   fixed content, so the recorded folder can't change afterwards; the CID only says where to fetch the files, and
   their integrity still rests on the checkpoint hashes.

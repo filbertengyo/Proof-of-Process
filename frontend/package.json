@@ -18,10 +18,13 @@
     "abi": "node scripts/generate-abi.ts"
   },
   "dependencies": {
+    "@ipld/car": "^5.5.0",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-devtools": "0.10.15",
     "@tanstack/react-router": "1.170.46",
     "@tanstack/react-router-devtools": "1.167.4",
+    "ipfs-unixfs-importer": "^17.1.1",
+    "multiformats": "^14.0.8",
     "pdq-wasm": "0.3.9",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
