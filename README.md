@@ -36,14 +36,14 @@ flowchart TB
     V -->|"fetch files, check against hashes"| IPFS
 ```
 
-| Component                                                                       | Role                                                                                                 |
-|---------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
-| [Canvas app](frontend/README.md)                                                | Drawing app: captures the process, hashes checkpoints, sends the session's transactions              |
-| [`ProofOfProcess`](smart-contract/README.md#proof-of-process-proofofprocess)    | Stores each session's checkpoint chain, final perceptual hash, files' CID and verifiers' verdicts    |
-| [IPFS](#ipfs) (dev node only)                                                   | Holds the raw process log, one slice per checkpoint; their hashes are on-chain                       |
-| [Storage provider plugin](frontend/README.md#storage-provider-plugin) (planned) | Deployer-supplied module the Canvas loads at runtime to upload a session's files; none is built in   |
-| [Verifier oracle](oracle/README.md) (example)                                   | Off-chain service that judges a finalized session and submits a verdict and a reason to the contract |
-| Dashboard (planned)                                                             | Verifier client, separate from the Canvas: shows the record, the verdicts and their reasons          |
+| Component                                                                    | Role                                                                                                 |
+|------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| [Canvas app](frontend/README.md)                                             | Drawing app: captures the process, hashes checkpoints, sends the session's transactions              |
+| [`ProofOfProcess`](smart-contract/README.md#proof-of-process-proofofprocess) | Stores each session's checkpoint chain, final perceptual hash, files' CID and verifiers' verdicts    |
+| [IPFS](#ipfs) (dev node only)                                                | Holds the raw process log, one slice per checkpoint; their hashes are on-chain                       |
+| [Storage provider plugin](frontend/README.md#storage-provider-plugin)        | Deployer-supplied module the Canvas loads at runtime to upload a session's files; none is built in   |
+| [Verifier oracle](oracle/README.md) (example)                                | Off-chain service that judges a finalized session and submits a verdict and a reason to the contract |
+| Dashboard (planned)                                                          | Verifier client, separate from the Canvas: shows the record, the verdicts and their reasons          |
 
 Everything a verifier needs ("is this work recorded, by which address, what was the process?") comes from the chain
 and from files checked against it, so no server has to be trusted.
@@ -182,8 +182,6 @@ it.
 ### Not settled yet
 - When a checkpoint is made. The Canvas offers several rules to compare, live and on recorded sessions (see
   [frontend/README.md](frontend/README.md#checkpoint-frequency)).
-- The storage provider plugin's exact interface (see
-  [frontend/README.md](frontend/README.md#storage-provider-plugin)).
 - Indexing final works by perceptual hash (as events) so similar works can be found from the chain alone.
 - The example verifier's analysis method beyond its first simple rules (see [oracle/README.md](oracle/README.md#analysis)):
   speed and curvature, tracing, replay.
@@ -204,15 +202,16 @@ it.
 All configuration lives in one `.env` file in the repo root. `make up` creates it from
 [`.env.example`](.env.example) on first run; edit `.env`, not the example. It is git-ignored.
 
-| Variable(s)                         | Used by             | Notes                                                      |
-|-------------------------------------|---------------------|------------------------------------------------------------|
-| `CHAIN_URL`                         | frontend            | Opened by the user's browser, so must be reachable from it |
-| `IPFS_API_URL`, `IPFS_GATEWAY_URL`  | frontend            | IPFS upload API and gateway, opened by the user's browser  |
-| `RPC_URL`, `PRIVATE_KEY`            | contract deployment | Optional; default to the local dev chain and its account   |
-| `CONTRACT_<NAME>`                   | frontend, oracle    | Proxy addresses, written by `make up`; don't edit          |
-| `ORACLE_START_BLOCK`                | oracle              | Optional; see [oracle](oracle/README.md#configuration)     |
-| `ORACLE_RETRY_INTERVAL`             | oracle              | Optional; see [oracle](oracle/README.md#configuration)     |
-| `VERIFIER_PRIVATE_KEY`              | oracle              | Optional; key the oracle signs its verdicts with           |
+| Variable(s)                        | Used by             | Notes                                                      |
+|------------------------------------|---------------------|------------------------------------------------------------|
+| `CHAIN_URL`                        | frontend            | Opened by the user's browser, so must be reachable from it |
+| `IPFS_API_URL`, `IPFS_GATEWAY_URL` | frontend            | IPFS upload API and gateway, opened by the user's browser  |
+| `STORAGE_PROVIDER_URL`             | frontend            | The storage provider plugin; the dev one is `ipfs/plugin/` |
+| `RPC_URL`, `PRIVATE_KEY`           | contract deployment | Optional; default to the local dev chain and its account   |
+| `CONTRACT_<NAME>`                  | frontend, oracle    | Proxy addresses, written by `make up`; don't edit          |
+| `ORACLE_START_BLOCK`               | oracle              | Optional; see [oracle](oracle/README.md#configuration)     |
+| `ORACLE_RETRY_INTERVAL`            | oracle              | Optional; see [oracle](oracle/README.md#configuration)     |
+| `VERIFIER_PRIVATE_KEY`             | oracle              | Optional; key the oracle signs its verdicts with           |
 
 In `compose.yaml`, each service that reads its own environment loads `.env` with `env_file`. That is how it gets the
 `CONTRACT_*` variables, which change with every new contract. Every other variable a service uses is also listed under
@@ -260,8 +259,9 @@ These settings are made by [`ipfs/init.d/dev-config.sh`](ipfs/init.d/dev-config.
 service.
 
 The Canvas doesn't upload to this node itself: it hands the session's files to a
-[storage provider plugin](frontend/README.md#storage-provider-plugin). For development, a plugin for this node (its
-`dag/import` RPC) is planned, kept outside the frontend's code.
+[storage provider plugin](frontend/README.md#storage-provider-plugin). The one for this node,
+[`ipfs/plugin/kubo.js`](ipfs/plugin/kubo.js), is kept outside the frontend's code; compose mounts `ipfs/plugin/` into
+the frontend at `/plugins/`, and `.env.example` points `STORAGE_PROVIDER_URL` at it.
 
 Outside development, keeping files pinned is the deployment's job: whoever runs it picks a provider that keeps them
 available (a pinning service, their own node on the public network, …) and installs a plugin for it, the same way

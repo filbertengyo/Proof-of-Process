@@ -20,6 +20,7 @@ import {
 	PaintCanvas,
 } from "#/paint/PaintCanvas.tsx";
 import { finalWorkPHash, loadPdq, type PerceptualHash } from "#/paint/phash.ts";
+import { loadStorageProvider } from "#/storage/provider.ts";
 import { CheckpointScheduler } from "./checkpoints.ts";
 import { GasStatus } from "./GasStatus.tsx";
 import { NewSessionForm } from "./NewSessionForm.tsx";
@@ -209,13 +210,24 @@ export function DrawPage() {
 
 	// Set when there is no session to resume: the artist chooses the new session's settings first.
 	const [choosing, setChoosing] = useState(false);
+	const [startError, setStartError] = useState<string | null>(null);
 
 	/**
 	 * Opens a new session with `policy` and shows it. If the artist cancels or opening fails, they go back to the
-	 * settings.
+	 * settings. The storage provider plugin is checked first: without one the session's files couldn't be stored, so
+	 * it isn't opened (and nothing is paid for).
 	 */
 	const startNew = async (policy: CheckpointPolicy) => {
 		setChoosing(false);
+		setStartError(null);
+		try {
+			await loadStorageProvider();
+		} catch (err) {
+			console.error("The storage provider plugin can't be used", err);
+			setStartError(errorMessage(err));
+			setChoosing(true);
+			return;
+		}
 		try {
 			const artist = await openNewSession(signer);
 			setCheckedKey(artist);
@@ -223,6 +235,7 @@ export function DrawPage() {
 		} catch (err) {
 			if (!(err instanceof UserRejectedRequestError)) {
 				console.error("Could not open a session", err);
+				setStartError(`Could not open the session: ${errorMessage(err)}`);
 			}
 			setChoosing(true);
 		}
@@ -361,6 +374,7 @@ export function DrawPage() {
 	if (!loaded && choosing) {
 		return (
 			<NewSessionForm
+				error={startError}
 				onStart={(policy) => void startNew(policy)}
 				onCancel={() => void navigate({ to: "/" })}
 			/>

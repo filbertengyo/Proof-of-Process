@@ -25,13 +25,13 @@ const counter = env("CONTRACT_COUNTER");
 
 The app uses these:
 
-| Variable               | Contents                                                                       |
-|------------------------|--------------------------------------------------------------------------------|
-| `CHAIN_URL`            | The chain's JSON-RPC endpoint. The chain ID is read from it with `eth_chainId` |
-| `CONTRACT_<NAME>`      | A contract's proxy address, written to the root `.env` by `make up`            |
-| `IPFS_API_URL`         | IPFS RPC API, read by the dev storage provider plugin (planned)                |
-| `IPFS_GATEWAY_URL`     | IPFS gateway for reading files back (not used yet)                             |
-| `STORAGE_PROVIDER_URL` | URL of the [storage provider plugin](#storage-provider-plugin) (planned)       |
+| Variable               | Contents                                                                                |
+|------------------------|-----------------------------------------------------------------------------------------|
+| `CHAIN_URL`            | The chain's JSON-RPC endpoint. The chain ID is read from it with `eth_chainId`          |
+| `CONTRACT_<NAME>`      | A contract's proxy address, written to the root `.env` by `make up`                     |
+| `IPFS_API_URL`         | IPFS RPC API, read by the dev storage provider plugin, not the app itself               |
+| `IPFS_GATEWAY_URL`     | IPFS gateway for reading files back (not used yet)                                      |
+| `STORAGE_PROVIDER_URL` | URL of the [storage provider plugin](#storage-provider-plugin), e.g. `/plugins/kubo.js` |
 
 > [!WARNING]
 > **Every** environment variable of the container is written to `env.json`, unfiltered, and `/env.json` is public:
@@ -55,13 +55,19 @@ services:
     environment:
       - CHAIN_URL
       - CONTRACT_*
+      - STORAGE_PROVIDER_URL=/plugins/my-provider.js
+    volumes:
+      - ./my-plugins:/plugins:ro
 ```
 
 Or with `docker run`:
 
 ```sh
-docker run -p 80:80 --env-file .env proof-of-process-frontend
+docker run -p 80:80 --env-file .env -v "$PWD/my-plugins:/plugins:ro" proof-of-process-frontend
 ```
+
+`/plugins` is where the [storage provider plugin](#storage-provider-plugin) goes; without one, sessions can't be
+started.
 
 ## Development
 
@@ -157,20 +163,25 @@ What the simulation assumes:
 
 ## Storage provider plugin
 
-Planned, not implemented yet. The Canvas has no built-in way to upload a session's files. It builds them itself (the
-files, the session's folder and every CID, packed as a CAR) and hands the CAR to a **storage provider plugin**: an ES
-module supplied by whoever runs the deployment and loaded at runtime from the URL in `STORAGE_PROVIDER_URL` (e.g.
-`/plugins/kubo.js`). There is no fallback: if the variable isn't set, or the plugin can't be loaded, doesn't match the
-interface or fails, the Canvas shows an error.
+The Canvas has no built-in way to upload a session's files. It builds them itself (the files, the session's folder
+and every CID, packed as a CAR) and hands the CAR to a **storage provider plugin**: an ES module supplied by whoever
+runs the deployment and loaded at runtime from the URL in `STORAGE_PROVIDER_URL` (e.g. `/plugins/kubo.js`). There is
+no fallback: if the variable isn't set, or the plugin can't be loaded, doesn't match the interface or fails, the
+Canvas shows an error.
+
+The loader (`src/storage/provider.ts`) and the dev plugin exist. Building the CAR, signing it and uploading it at
+finish don't yet: they come with `openSession` and `finalizeSession`.
 
 - **Served from the frontend's own origin**, so the image stays generic and a deployment picks its provider without
-  rebuilding. Plugins aren't loaded from other origins or chosen by the artist. The production image will have a
-  mount point, `/plugins`, linked to `/usr/share/nginx/html/plugins`: mount a directory holding the plugin there and
-  set `STORAGE_PROVIDER_URL=/plugins/<file>.js`. A plugin that isn't there will be a 404, not the app's `index.html`.
+  rebuilding. Plugins aren't loaded from other origins or chosen by the artist. The production image has a mount
+  point, `/plugins`, linked to `/usr/share/nginx/html/plugins`: mount a directory holding the plugin there and set
+  `STORAGE_PROVIDER_URL=/plugins/<file>.js`. Plugins are served with `Cache-Control: no-cache`, and one that isn't
+  there is a 404, not the app's `index.html`.
   In development, `ipfs/plugin/` is mounted into `/app/public/plugins`, which Vite serves at `/plugins`, and
   `.env.example` sets `STORAGE_PROVIDER_URL` to the dev plugin.
 - **A missing or broken plugin blocks the artist before the session is opened on-chain**, so no one pays for a
-  session whose files can't be uploaded. Pages that only read don't need it.
+  session whose files can't be uploaded: "Start session" loads it first and, if that fails, the New session form
+  says why. Pages that only read don't need it.
 - **Runs as normal code in the page**, imported and called directly, with no sandbox. Isolating it wouldn't protect
   much, since it comes from whoever already serves the whole frontend, and a sandboxed iframe sends `Origin: null`,
   which many providers' CORS rejects.
@@ -211,14 +222,37 @@ interface or fails, the Canvas shows an error.
   the frontend can already read those, so a plugin from the deployer adds no new trusted party; it does mean a
   deployer must read the plugins they install.
 
-Not settled yet:
-- The module's shape: default or named export, whether it may have an async setup step, what the Canvas checks to
-  accept it, and whether it declares an interface version.
-- The exact interface (roughly `upload(car, { sessionId, rootCid, signature })`), which follows from the above.
+### Writing a plugin
 
-For development, a plugin for the compose IPFS node (`dag/import`) is planned in `ipfs/plugin/`, as
-one plain JS file. It assumes the node's API is open, as the dev setup has it (no token; reachable on `127.0.0.1`
-only).
+A plugin's default export is an object with the interface version and an `upload` function. The types are in
+[`src/storage/types.ts`](src/storage/types.ts):
+
+```js
+export default {
+  apiVersion: 1,
+  /**
+   * @param {Uint8Array} car  the session's files and folder
+   * @param {{ sessionId: bigint, rootCid: string, signature: `0x${string}` }} meta
+   *   rootCid: the folder's CID, CIDv1 as a base32 string ("bafy…"); signature: see above
+   */
+  async upload(car, meta) {
+    // Store the CAR so that rootCid and everything under it is served by the gateway. Resolve when stored; throw an
+    // Error whose message the artist can read if not.
+  },
+};
+```
+
+- **Setup** that needs to wait, such as reading `/env.json`, goes at the module's top level with `await`: the Canvas's
+  `import()` waits for it, and if it throws, the plugin counts as failing to load.
+- **The Canvas accepts the plugin** only if the default export is an object whose `apiVersion` is the one it expects
+  (currently 1) and whose `upload` is a function. Otherwise its error says which check failed. `apiVersion` goes up
+  whenever the interface changes in a way that would break existing plugins.
+- `sessionId` is a `bigint`; convert it before putting it in JSON.
+
+The dev plugin, [`ipfs/plugin/kubo.js`](../ipfs/plugin/kubo.js), is an example: one plain JS file that imports the
+CAR into the compose IPFS node with `POST /api/v0/dag/import?pin-roots=true` and checks that the node pinned the
+expected root. It assumes the node's API is open, as the dev setup has it (no token; reachable on `127.0.0.1` only).
+Its header comment shows how to type-check it against `src/storage/types.ts`.
 
 ## Sessions and keys
 

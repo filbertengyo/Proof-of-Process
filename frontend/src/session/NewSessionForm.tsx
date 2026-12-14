@@ -70,9 +70,12 @@ function remembered(): CheckpointPolicy {
 }
 
 export function NewSessionForm({
+	error,
 	onStart,
 	onCancel,
 }: {
+	/** Why the last attempt to start a session failed, if it did. */
+	error?: string | null;
 	onStart: (policy: CheckpointPolicy) => void;
 	onCancel: () => void;
 }) {
@@ -179,6 +182,11 @@ export function NewSessionForm({
 						? `${describePolicy(policy)}. Finishing always makes a last checkpoint.`
 						: "Enter a positive number."}
 				</p>
+				{error && (
+					<p className="text-sm text-red-700" role="alert">
+						{error}
+					</p>
+				)}
 				<div className="flex justify-end gap-2">
 					<button
 						type="button"

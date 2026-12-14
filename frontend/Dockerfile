@@ -22,9 +22,15 @@ server {
         add_header Cache-Control "no-store";
         try_files $uri =404;
     }
+    location /plugins/ {
+        add_header Cache-Control "no-cache";
+        try_files $uri =404;
+    }
 }
 CONF
 
 COPY --from=build /app/dist /usr/share/nginx/html
+RUN mkdir /plugins && rm -rf /usr/share/nginx/html/plugins && ln -s /plugins /usr/share/nginx/html/plugins
+VOLUME /plugins
 COPY --chmod=755 scripts/generate-env-json.sh /docker-entrypoint.d/40-generate-env-json.sh
 EXPOSE 80

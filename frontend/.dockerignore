@@ -7,3 +7,4 @@ Dev.Dockerfile
 .gitignore
 README.md
 public/env.json
+public/plugins

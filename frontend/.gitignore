@@ -12,3 +12,4 @@ dist-ssr
 __unconfig*
 todos.json
 public/env.json
+public/plugins

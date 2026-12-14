@@ -13,9 +13,11 @@ services:
       - CHAIN_URL
       - IPFS_API_URL
       - IPFS_GATEWAY_URL
+      - STORAGE_PROVIDER_URL
     volumes:
       - ./frontend:/app
       - /app/node_modules
+      - ./ipfs/plugin:/app/public/plugins:ro
 
   oracle:
     build:
