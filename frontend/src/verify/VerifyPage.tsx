@@ -2,8 +2,8 @@
 // artist's address or a perceptual hash; an image can be dropped or picked instead, and is looked up by its
 // perceptual hash. The query lives in the URL (?session=, ?artist=, ?phash=), so a result can be shared.
 //
-// Searches by artist use the node's log index (the artist is an indexed event field). Searches by image can't: every
-// finished work's hash is downloaded and compared here (see frontend/README.md, "How searches scale").
+// Searches by artist and by image both use the node's log index: the artist is an indexed event field, and finished
+// works are indexed by chunks of their perceptual hash (see frontend/README.md, "How searches scale").
 
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
@@ -15,13 +15,18 @@ import {
 } from "react";
 import type { Hex } from "viem";
 import { errorMessage } from "#/chain/errors.ts";
-import { finalizedWorks, sessionsOfArtist } from "#/chain/proofOfProcess.ts";
+import {
+	readPHashLayout,
+	sessionsOfArtist,
+	worksByPHashKeys,
+} from "#/chain/proofOfProcess.ts";
 import type { PerceptualHash } from "#/paint/phash.ts";
 import { hashImageFile } from "./imageHash.ts";
 import {
 	matchWorks,
 	PHASH_MATCH_BITS,
 	parseQuery,
+	phashLookupKeys,
 	type Query,
 	querySearch,
 	searchQuery,
@@ -229,7 +234,7 @@ function ImageResults({
 	/** The image the hash came from, if it was checked on this page. */
 	image: CheckedImage | null;
 }) {
-	const state = useAsync(finalizedWorks, hash);
+	const state = useAsync(() => similarWorks(hash), hash);
 	return (
 		<section className="flex flex-col gap-3">
 			<h2 className="text-lg font-semibold">Works that look like this</h2>
@@ -267,12 +272,25 @@ function ImageResults({
 			{state.kind === "failed" && <SearchFailed error={state.error} />}
 			{state.kind === "done" && (
 				<SessionList
-					items={matchWorks(hash, state.value)}
-					empty={`No finished work looks like this (${state.value.length} compared).`}
+					items={state.value.matches}
+					empty={`No finished work looks like this (${state.value.candidates} ${state.value.candidates === 1 ? "candidate" : "candidates"} checked).`}
 				/>
 			)}
 		</section>
 	);
+}
+
+/**
+ * Finished works within PHASH_MATCH_BITS of `hash`: the contract's chunk index gives the candidates (works sharing a
+ * chunk, or nearly), and each candidate's real distance decides.
+ */
+async function similarWorks(hash: Hex) {
+	const layout = await readPHashLayout();
+	const candidates = await worksByPHashKeys(phashLookupKeys(hash, layout));
+	return {
+		candidates: candidates.length,
+		matches: matchWorks(hash, candidates),
+	};
 }
 
 function SearchFailed({ error }: { error: unknown }) {

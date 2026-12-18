@@ -106,6 +106,25 @@ The only privileged key is the one that owns the proxy and can upgrade it. The c
 `verifyWork(sessionId)` returns the whole record, and the events (`SessionOpened`, `CheckpointSubmitted`,
 `SessionFinalized`, `SessionWithdrawn`) carry everything needed to rebuild a session's chain.
 
+**Finding works by image.** `finalizeSession` also indexes the perceptual hash, so a client can find finished works
+that look like an image without reading every finished session. The contract has no lookup of its own: it emits
+events that the node's log index can filter.
+- The hash is split into `PHASH_CHUNKS` (16) chunks of `PHASH_CHUNK_BITS` (16) bits, chunk 0 being its most
+  significant bits (`phashChunk(pHash, index)`). For each chunk the contract emits
+  `PHashChunk(key, sessionId, finalWorkPHash)`, with `key` and `sessionId` indexed and
+  `key = PHASH_INDEX_VERSION << 32 | index << 16 | value` (`phashChunkKey(index, value)`). The chunks are computed
+  from the stored hash, so the index can't disagree with it.
+- Two hashes that differ in fewer than 16 bits share at least one chunk. A client looks its hash up by asking for
+  logs whose `key` is one of its 16 chunk keys. To reach further it also asks for the keys of each chunk with one bit
+  flipped (16 × 17 = 272 keys): two hashes up to 31 bits apart, PDQ's usual match threshold, always have a chunk that
+  differs in at most one bit. Each candidate's event carries its whole hash, so the client checks the real distance
+  without reading the session.
+- The layout is fixed for a deployment: sessions are indexed under the keys of the layout in force when they were
+  finalized. `PHASH_INDEX_VERSION` is part of every key, so a later layout can be indexed next to this one without the
+  two mixing; a client would then look up both.
+- The index matches works by how they look, not who made them; see the root README's limitations on the perceptual
+  hash.
+
 **Checkpoint rules.**
 - Only the session key can submit, and only while the session is open. `checkpointHash` can't be zero.
 - `prevHead` must equal the session's `chainHead`, so checkpoints can't be reordered, swapped or dropped.
@@ -135,7 +154,8 @@ contract only records the result.
   verdict and let the user choose which verifiers to trust.
 
 **Gas** (`forge test --gas-report`, execution only, without the 21k base cost or the proxy): `openSession` ~70k,
-`submitCheckpoint` ~32k for the first checkpoint and ~15k after, `finalizeSession` ~77k, `submitVerdict` ~100k–150k
+`submitCheckpoint` ~32k for the first checkpoint and ~15k after, `finalizeSession` ~125k (of which ~47k is the
+perceptual-hash index), `submitVerdict` ~100k–150k
 for a new verdict depending on `reason`. The dev chain charges more for storage (see
 [Gas on the dev chain](#gas-on-the-dev-chain)); measured there, whole transactions use: `openSession` ~557k,
-the first `submitCheckpoint` of a session ~155k and each later one ~57k, `finalizeSession` ~376k.
+the first `submitCheckpoint` of a session ~155k and each later one ~57k, `finalizeSession` ~423k.

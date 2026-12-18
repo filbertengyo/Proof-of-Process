@@ -47,7 +47,7 @@ type ProofOfProcessVerdictRecord struct {
 
 // ProofOfProcessMetaData contains all meta data concerning the ProofOfProcess contract.
 var ProofOfProcessMetaData = bind.MetaData{
-	ABI: "[{\"type\":\"function\",\"name\":\"MAX_REASON_LENGTH\",\"inputs\":[],\"outputs\":[{\"name\":\"\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"finalizeSession\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"finalWorkPHash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"},{\"name\":\"filesCid\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"outputs\":[],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"multicall\",\"inputs\":[{\"name\":\"data\",\"type\":\"bytes[]\",\"internalType\":\"bytes[]\"}],\"outputs\":[{\"name\":\"results\",\"type\":\"bytes[]\",\"internalType\":\"bytes[]\"}],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"openSession\",\"inputs\":[{\"name\":\"sessionKey\",\"type\":\"address\",\"internalType\":\"address\"}],\"outputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"payable\"},{\"type\":\"function\",\"name\":\"sessionCount\",\"inputs\":[],\"outputs\":[{\"name\":\"\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"submitCheckpoint\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"checkpointHash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"},{\"name\":\"prevHead\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"outputs\":[{\"name\":\"newHead\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"submitVerdict\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"verdict\",\"type\":\"uint8\",\"internalType\":\"enumProofOfProcess.Verdict\"},{\"name\":\"reason\",\"type\":\"string\",\"internalType\":\"string\"}],\"outputs\":[],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"verdictCountOf\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"outputs\":[{\"name\":\"\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"verdictCounts\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"outputs\":[{\"name\":\"pass\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"fail\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"inconclusive\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"verdictsFrom\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"verifiers\",\"type\":\"address[]\",\"internalType\":\"address[]\"}],\"outputs\":[{\"name\":\"records\",\"type\":\"tuple[]\",\"internalType\":\"structProofOfProcess.VerdictRecord[]\",\"components\":[{\"name\":\"verifier\",\"type\":\"address\",\"internalType\":\"address\"},{\"name\":\"verdict\",\"type\":\"uint8\",\"internalType\":\"enumProofOfProcess.Verdict\"},{\"name\":\"timestamp\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"reason\",\"type\":\"string\",\"internalType\":\"string\"}]}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"verdictsOf\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"offset\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"limit\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"outputs\":[{\"name\":\"page\",\"type\":\"tuple[]\",\"internalType\":\"structProofOfProcess.VerdictRecord[]\",\"components\":[{\"name\":\"verifier\",\"type\":\"address\",\"internalType\":\"address\"},{\"name\":\"verdict\",\"type\":\"uint8\",\"internalType\":\"enumProofOfProcess.Verdict\"},{\"name\":\"timestamp\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"reason\",\"type\":\"string\",\"internalType\":\"string\"}]}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"verifyWork\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"outputs\":[{\"name\":\"\",\"type\":\"tuple\",\"internalType\":\"structProofOfProcess.Session\",\"components\":[{\"name\":\"artist\",\"type\":\"address\",\"internalType\":\"address\"},{\"name\":\"startedAt\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"sessionKey\",\"type\":\"address\",\"internalType\":\"address\"},{\"name\":\"status\",\"type\":\"uint8\",\"internalType\":\"enumProofOfProcess.SessionStatus\"},{\"name\":\"checkpointCount\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"finalizedAt\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"chainHead\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"},{\"name\":\"finalWorkPHash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"},{\"name\":\"filesCid\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}]}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"withdrawSession\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"outputs\":[],\"stateMutability\":\"nonpayable\"},{\"type\":\"event\",\"name\":\"CheckpointSubmitted\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"indexed\":true,\"internalType\":\"uint256\"},{\"name\":\"index\",\"type\":\"uint64\",\"indexed\":false,\"internalType\":\"uint64\"},{\"name\":\"checkpointHash\",\"type\":\"bytes32\",\"indexed\":false,\"internalType\":\"bytes32\"},{\"name\":\"chainHead\",\"type\":\"bytes32\",\"indexed\":false,\"internalType\":\"bytes32\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"Initialized\",\"inputs\":[{\"name\":\"version\",\"type\":\"uint64\",\"indexed\":false,\"internalType\":\"uint64\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"SessionFinalized\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"indexed\":true,\"internalType\":\"uint256\"},{\"name\":\"finalWorkPHash\",\"type\":\"bytes32\",\"indexed\":false,\"internalType\":\"bytes32\"},{\"name\":\"filesCid\",\"type\":\"bytes32\",\"indexed\":false,\"internalType\":\"bytes32\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"SessionOpened\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"indexed\":true,\"internalType\":\"uint256\"},{\"name\":\"artist\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"},{\"name\":\"sessionKey\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"SessionWithdrawn\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"indexed\":true,\"internalType\":\"uint256\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"VerdictSubmitted\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"indexed\":true,\"internalType\":\"uint256\"},{\"name\":\"verifier\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"},{\"name\":\"verdict\",\"type\":\"uint8\",\"indexed\":false,\"internalType\":\"enumProofOfProcess.Verdict\"},{\"name\":\"reason\",\"type\":\"string\",\"indexed\":false,\"internalType\":\"string\"}],\"anonymous\":false},{\"type\":\"error\",\"name\":\"AddressEmptyCode\",\"inputs\":[{\"name\":\"target\",\"type\":\"address\",\"internalType\":\"address\"}]},{\"type\":\"error\",\"name\":\"ChainHeadMismatch\",\"inputs\":[{\"name\":\"expected\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"},{\"name\":\"given\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}]},{\"type\":\"error\",\"name\":\"EmptyHash\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"EmptyVerdict\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"FailedCall\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"InsufficientBalance\",\"inputs\":[{\"name\":\"balance\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"needed\",\"type\":\"uint256\",\"internalType\":\"uint256\"}]},{\"type\":\"error\",\"name\":\"InvalidInitialization\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"NoCheckpoints\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}]},{\"type\":\"error\",\"name\":\"NotInitializing\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"NotSessionArtist\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}]},{\"type\":\"error\",\"name\":\"NotSessionKey\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}]},{\"type\":\"error\",\"name\":\"ReasonTooLong\",\"inputs\":[{\"name\":\"length\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"max\",\"type\":\"uint256\",\"internalType\":\"uint256\"}]},{\"type\":\"error\",\"name\":\"UnknownSession\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}]},{\"type\":\"error\",\"name\":\"WrongStatus\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"status\",\"type\":\"uint8\",\"internalType\":\"enumProofOfProcess.SessionStatus\"}]},{\"type\":\"error\",\"name\":\"ZeroAddress\",\"inputs\":[]}]",
+	ABI: "[{\"type\":\"function\",\"name\":\"MAX_REASON_LENGTH\",\"inputs\":[],\"outputs\":[{\"name\":\"\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"PHASH_CHUNKS\",\"inputs\":[],\"outputs\":[{\"name\":\"\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"PHASH_CHUNK_BITS\",\"inputs\":[],\"outputs\":[{\"name\":\"\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"PHASH_INDEX_VERSION\",\"inputs\":[],\"outputs\":[{\"name\":\"\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"finalizeSession\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"finalWorkPHash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"},{\"name\":\"filesCid\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"outputs\":[],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"multicall\",\"inputs\":[{\"name\":\"data\",\"type\":\"bytes[]\",\"internalType\":\"bytes[]\"}],\"outputs\":[{\"name\":\"results\",\"type\":\"bytes[]\",\"internalType\":\"bytes[]\"}],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"openSession\",\"inputs\":[{\"name\":\"sessionKey\",\"type\":\"address\",\"internalType\":\"address\"}],\"outputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"payable\"},{\"type\":\"function\",\"name\":\"phashChunk\",\"inputs\":[{\"name\":\"pHash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"},{\"name\":\"index\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"outputs\":[{\"name\":\"\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"pure\"},{\"type\":\"function\",\"name\":\"phashChunkKey\",\"inputs\":[{\"name\":\"index\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"value\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"outputs\":[{\"name\":\"\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"pure\"},{\"type\":\"function\",\"name\":\"sessionCount\",\"inputs\":[],\"outputs\":[{\"name\":\"\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"submitCheckpoint\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"checkpointHash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"},{\"name\":\"prevHead\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"outputs\":[{\"name\":\"newHead\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"submitVerdict\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"verdict\",\"type\":\"uint8\",\"internalType\":\"enumProofOfProcess.Verdict\"},{\"name\":\"reason\",\"type\":\"string\",\"internalType\":\"string\"}],\"outputs\":[],\"stateMutability\":\"nonpayable\"},{\"type\":\"function\",\"name\":\"verdictCountOf\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"outputs\":[{\"name\":\"\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"verdictCounts\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"outputs\":[{\"name\":\"pass\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"fail\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"inconclusive\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"verdictsFrom\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"verifiers\",\"type\":\"address[]\",\"internalType\":\"address[]\"}],\"outputs\":[{\"name\":\"records\",\"type\":\"tuple[]\",\"internalType\":\"structProofOfProcess.VerdictRecord[]\",\"components\":[{\"name\":\"verifier\",\"type\":\"address\",\"internalType\":\"address\"},{\"name\":\"verdict\",\"type\":\"uint8\",\"internalType\":\"enumProofOfProcess.Verdict\"},{\"name\":\"timestamp\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"reason\",\"type\":\"string\",\"internalType\":\"string\"}]}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"verdictsOf\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"offset\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"limit\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"outputs\":[{\"name\":\"page\",\"type\":\"tuple[]\",\"internalType\":\"structProofOfProcess.VerdictRecord[]\",\"components\":[{\"name\":\"verifier\",\"type\":\"address\",\"internalType\":\"address\"},{\"name\":\"verdict\",\"type\":\"uint8\",\"internalType\":\"enumProofOfProcess.Verdict\"},{\"name\":\"timestamp\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"reason\",\"type\":\"string\",\"internalType\":\"string\"}]}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"verifyWork\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"outputs\":[{\"name\":\"\",\"type\":\"tuple\",\"internalType\":\"structProofOfProcess.Session\",\"components\":[{\"name\":\"artist\",\"type\":\"address\",\"internalType\":\"address\"},{\"name\":\"startedAt\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"sessionKey\",\"type\":\"address\",\"internalType\":\"address\"},{\"name\":\"status\",\"type\":\"uint8\",\"internalType\":\"enumProofOfProcess.SessionStatus\"},{\"name\":\"checkpointCount\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"finalizedAt\",\"type\":\"uint64\",\"internalType\":\"uint64\"},{\"name\":\"chainHead\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"},{\"name\":\"finalWorkPHash\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"},{\"name\":\"filesCid\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}]}],\"stateMutability\":\"view\"},{\"type\":\"function\",\"name\":\"withdrawSession\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}],\"outputs\":[],\"stateMutability\":\"nonpayable\"},{\"type\":\"event\",\"name\":\"CheckpointSubmitted\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"indexed\":true,\"internalType\":\"uint256\"},{\"name\":\"index\",\"type\":\"uint64\",\"indexed\":false,\"internalType\":\"uint64\"},{\"name\":\"checkpointHash\",\"type\":\"bytes32\",\"indexed\":false,\"internalType\":\"bytes32\"},{\"name\":\"chainHead\",\"type\":\"bytes32\",\"indexed\":false,\"internalType\":\"bytes32\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"Initialized\",\"inputs\":[{\"name\":\"version\",\"type\":\"uint64\",\"indexed\":false,\"internalType\":\"uint64\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"PHashChunk\",\"inputs\":[{\"name\":\"key\",\"type\":\"uint256\",\"indexed\":true,\"internalType\":\"uint256\"},{\"name\":\"sessionId\",\"type\":\"uint256\",\"indexed\":true,\"internalType\":\"uint256\"},{\"name\":\"finalWorkPHash\",\"type\":\"bytes32\",\"indexed\":false,\"internalType\":\"bytes32\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"SessionFinalized\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"indexed\":true,\"internalType\":\"uint256\"},{\"name\":\"finalWorkPHash\",\"type\":\"bytes32\",\"indexed\":false,\"internalType\":\"bytes32\"},{\"name\":\"filesCid\",\"type\":\"bytes32\",\"indexed\":false,\"internalType\":\"bytes32\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"SessionOpened\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"indexed\":true,\"internalType\":\"uint256\"},{\"name\":\"artist\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"},{\"name\":\"sessionKey\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"SessionWithdrawn\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"indexed\":true,\"internalType\":\"uint256\"}],\"anonymous\":false},{\"type\":\"event\",\"name\":\"VerdictSubmitted\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"indexed\":true,\"internalType\":\"uint256\"},{\"name\":\"verifier\",\"type\":\"address\",\"indexed\":true,\"internalType\":\"address\"},{\"name\":\"verdict\",\"type\":\"uint8\",\"indexed\":false,\"internalType\":\"enumProofOfProcess.Verdict\"},{\"name\":\"reason\",\"type\":\"string\",\"indexed\":false,\"internalType\":\"string\"}],\"anonymous\":false},{\"type\":\"error\",\"name\":\"AddressEmptyCode\",\"inputs\":[{\"name\":\"target\",\"type\":\"address\",\"internalType\":\"address\"}]},{\"type\":\"error\",\"name\":\"ChainHeadMismatch\",\"inputs\":[{\"name\":\"expected\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"},{\"name\":\"given\",\"type\":\"bytes32\",\"internalType\":\"bytes32\"}]},{\"type\":\"error\",\"name\":\"EmptyHash\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"EmptyVerdict\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"FailedCall\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"InsufficientBalance\",\"inputs\":[{\"name\":\"balance\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"needed\",\"type\":\"uint256\",\"internalType\":\"uint256\"}]},{\"type\":\"error\",\"name\":\"InvalidInitialization\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"NoCheckpoints\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}]},{\"type\":\"error\",\"name\":\"NotInitializing\",\"inputs\":[]},{\"type\":\"error\",\"name\":\"NotSessionArtist\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}]},{\"type\":\"error\",\"name\":\"NotSessionKey\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}]},{\"type\":\"error\",\"name\":\"ReasonTooLong\",\"inputs\":[{\"name\":\"length\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"max\",\"type\":\"uint256\",\"internalType\":\"uint256\"}]},{\"type\":\"error\",\"name\":\"UnknownSession\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"}]},{\"type\":\"error\",\"name\":\"WrongStatus\",\"inputs\":[{\"name\":\"sessionId\",\"type\":\"uint256\",\"internalType\":\"uint256\"},{\"name\":\"status\",\"type\":\"uint8\",\"internalType\":\"enumProofOfProcess.SessionStatus\"}]},{\"type\":\"error\",\"name\":\"ZeroAddress\",\"inputs\":[]}]",
 	ID:  "ProofOfProcess",
 }
 
@@ -104,6 +104,111 @@ func (proofOfProcess *ProofOfProcess) TryPackMAXREASONLENGTH() ([]byte, error) {
 // Solidity: function MAX_REASON_LENGTH() view returns(uint256)
 func (proofOfProcess *ProofOfProcess) UnpackMAXREASONLENGTH(data []byte) (*big.Int, error) {
 	out, err := proofOfProcess.abi.Unpack("MAX_REASON_LENGTH", data)
+	if err != nil {
+		return new(big.Int), err
+	}
+	out0 := abi.ConvertType(out[0], new(big.Int)).(*big.Int)
+	return out0, nil
+}
+
+// PackPHASHCHUNKS is the Go binding used to pack the parameters required for calling
+// the contract method with ID 0xc2df9eb5.  This method will panic if any
+// invalid/nil inputs are passed.
+//
+// Solidity: function PHASH_CHUNKS() view returns(uint256)
+func (proofOfProcess *ProofOfProcess) PackPHASHCHUNKS() []byte {
+	enc, err := proofOfProcess.abi.Pack("PHASH_CHUNKS")
+	if err != nil {
+		panic(err)
+	}
+	return enc
+}
+
+// TryPackPHASHCHUNKS is the Go binding used to pack the parameters required for calling
+// the contract method with ID 0xc2df9eb5.  This method will return an error
+// if any inputs are invalid/nil.
+//
+// Solidity: function PHASH_CHUNKS() view returns(uint256)
+func (proofOfProcess *ProofOfProcess) TryPackPHASHCHUNKS() ([]byte, error) {
+	return proofOfProcess.abi.Pack("PHASH_CHUNKS")
+}
+
+// UnpackPHASHCHUNKS is the Go binding that unpacks the parameters returned
+// from invoking the contract method with ID 0xc2df9eb5.
+//
+// Solidity: function PHASH_CHUNKS() view returns(uint256)
+func (proofOfProcess *ProofOfProcess) UnpackPHASHCHUNKS(data []byte) (*big.Int, error) {
+	out, err := proofOfProcess.abi.Unpack("PHASH_CHUNKS", data)
+	if err != nil {
+		return new(big.Int), err
+	}
+	out0 := abi.ConvertType(out[0], new(big.Int)).(*big.Int)
+	return out0, nil
+}
+
+// PackPHASHCHUNKBITS is the Go binding used to pack the parameters required for calling
+// the contract method with ID 0x77a1ed1a.  This method will panic if any
+// invalid/nil inputs are passed.
+//
+// Solidity: function PHASH_CHUNK_BITS() view returns(uint256)
+func (proofOfProcess *ProofOfProcess) PackPHASHCHUNKBITS() []byte {
+	enc, err := proofOfProcess.abi.Pack("PHASH_CHUNK_BITS")
+	if err != nil {
+		panic(err)
+	}
+	return enc
+}
+
+// TryPackPHASHCHUNKBITS is the Go binding used to pack the parameters required for calling
+// the contract method with ID 0x77a1ed1a.  This method will return an error
+// if any inputs are invalid/nil.
+//
+// Solidity: function PHASH_CHUNK_BITS() view returns(uint256)
+func (proofOfProcess *ProofOfProcess) TryPackPHASHCHUNKBITS() ([]byte, error) {
+	return proofOfProcess.abi.Pack("PHASH_CHUNK_BITS")
+}
+
+// UnpackPHASHCHUNKBITS is the Go binding that unpacks the parameters returned
+// from invoking the contract method with ID 0x77a1ed1a.
+//
+// Solidity: function PHASH_CHUNK_BITS() view returns(uint256)
+func (proofOfProcess *ProofOfProcess) UnpackPHASHCHUNKBITS(data []byte) (*big.Int, error) {
+	out, err := proofOfProcess.abi.Unpack("PHASH_CHUNK_BITS", data)
+	if err != nil {
+		return new(big.Int), err
+	}
+	out0 := abi.ConvertType(out[0], new(big.Int)).(*big.Int)
+	return out0, nil
+}
+
+// PackPHASHINDEXVERSION is the Go binding used to pack the parameters required for calling
+// the contract method with ID 0x85a1d994.  This method will panic if any
+// invalid/nil inputs are passed.
+//
+// Solidity: function PHASH_INDEX_VERSION() view returns(uint256)
+func (proofOfProcess *ProofOfProcess) PackPHASHINDEXVERSION() []byte {
+	enc, err := proofOfProcess.abi.Pack("PHASH_INDEX_VERSION")
+	if err != nil {
+		panic(err)
+	}
+	return enc
+}
+
+// TryPackPHASHINDEXVERSION is the Go binding used to pack the parameters required for calling
+// the contract method with ID 0x85a1d994.  This method will return an error
+// if any inputs are invalid/nil.
+//
+// Solidity: function PHASH_INDEX_VERSION() view returns(uint256)
+func (proofOfProcess *ProofOfProcess) TryPackPHASHINDEXVERSION() ([]byte, error) {
+	return proofOfProcess.abi.Pack("PHASH_INDEX_VERSION")
+}
+
+// UnpackPHASHINDEXVERSION is the Go binding that unpacks the parameters returned
+// from invoking the contract method with ID 0x85a1d994.
+//
+// Solidity: function PHASH_INDEX_VERSION() view returns(uint256)
+func (proofOfProcess *ProofOfProcess) UnpackPHASHINDEXVERSION(data []byte) (*big.Int, error) {
+	out, err := proofOfProcess.abi.Unpack("PHASH_INDEX_VERSION", data)
 	if err != nil {
 		return new(big.Int), err
 	}
@@ -196,6 +301,76 @@ func (proofOfProcess *ProofOfProcess) TryPackOpenSession(sessionKey common.Addre
 // Solidity: function openSession(address sessionKey) payable returns(uint256 sessionId)
 func (proofOfProcess *ProofOfProcess) UnpackOpenSession(data []byte) (*big.Int, error) {
 	out, err := proofOfProcess.abi.Unpack("openSession", data)
+	if err != nil {
+		return new(big.Int), err
+	}
+	out0 := abi.ConvertType(out[0], new(big.Int)).(*big.Int)
+	return out0, nil
+}
+
+// PackPhashChunk is the Go binding used to pack the parameters required for calling
+// the contract method with ID 0xaad69a69.  This method will panic if any
+// invalid/nil inputs are passed.
+//
+// Solidity: function phashChunk(bytes32 pHash, uint256 index) pure returns(uint256)
+func (proofOfProcess *ProofOfProcess) PackPhashChunk(pHash [32]byte, index *big.Int) []byte {
+	enc, err := proofOfProcess.abi.Pack("phashChunk", pHash, index)
+	if err != nil {
+		panic(err)
+	}
+	return enc
+}
+
+// TryPackPhashChunk is the Go binding used to pack the parameters required for calling
+// the contract method with ID 0xaad69a69.  This method will return an error
+// if any inputs are invalid/nil.
+//
+// Solidity: function phashChunk(bytes32 pHash, uint256 index) pure returns(uint256)
+func (proofOfProcess *ProofOfProcess) TryPackPhashChunk(pHash [32]byte, index *big.Int) ([]byte, error) {
+	return proofOfProcess.abi.Pack("phashChunk", pHash, index)
+}
+
+// UnpackPhashChunk is the Go binding that unpacks the parameters returned
+// from invoking the contract method with ID 0xaad69a69.
+//
+// Solidity: function phashChunk(bytes32 pHash, uint256 index) pure returns(uint256)
+func (proofOfProcess *ProofOfProcess) UnpackPhashChunk(data []byte) (*big.Int, error) {
+	out, err := proofOfProcess.abi.Unpack("phashChunk", data)
+	if err != nil {
+		return new(big.Int), err
+	}
+	out0 := abi.ConvertType(out[0], new(big.Int)).(*big.Int)
+	return out0, nil
+}
+
+// PackPhashChunkKey is the Go binding used to pack the parameters required for calling
+// the contract method with ID 0x65e38ef6.  This method will panic if any
+// invalid/nil inputs are passed.
+//
+// Solidity: function phashChunkKey(uint256 index, uint256 value) pure returns(uint256)
+func (proofOfProcess *ProofOfProcess) PackPhashChunkKey(index *big.Int, value *big.Int) []byte {
+	enc, err := proofOfProcess.abi.Pack("phashChunkKey", index, value)
+	if err != nil {
+		panic(err)
+	}
+	return enc
+}
+
+// TryPackPhashChunkKey is the Go binding used to pack the parameters required for calling
+// the contract method with ID 0x65e38ef6.  This method will return an error
+// if any inputs are invalid/nil.
+//
+// Solidity: function phashChunkKey(uint256 index, uint256 value) pure returns(uint256)
+func (proofOfProcess *ProofOfProcess) TryPackPhashChunkKey(index *big.Int, value *big.Int) ([]byte, error) {
+	return proofOfProcess.abi.Pack("phashChunkKey", index, value)
+}
+
+// UnpackPhashChunkKey is the Go binding that unpacks the parameters returned
+// from invoking the contract method with ID 0x65e38ef6.
+//
+// Solidity: function phashChunkKey(uint256 index, uint256 value) pure returns(uint256)
+func (proofOfProcess *ProofOfProcess) UnpackPhashChunkKey(data []byte) (*big.Int, error) {
+	out, err := proofOfProcess.abi.Unpack("phashChunkKey", data)
 	if err != nil {
 		return new(big.Int), err
 	}
@@ -576,6 +751,52 @@ func (proofOfProcess *ProofOfProcess) UnpackInitializedEvent(log *types.Log) (*P
 		return nil, bind.ErrEventSignatureMismatch
 	}
 	out := new(ProofOfProcessInitialized)
+	if len(log.Data) > 0 {
+		if err := proofOfProcess.abi.UnpackIntoInterface(out, event, log.Data); err != nil {
+			return nil, err
+		}
+	}
+	var indexed abi.Arguments
+	for _, arg := range proofOfProcess.abi.Events[event].Inputs {
+		if arg.Indexed {
+			indexed = append(indexed, arg)
+		}
+	}
+	if err := abi.ParseTopics(out, indexed, log.Topics[1:]); err != nil {
+		return nil, err
+	}
+	out.Raw = log
+	return out, nil
+}
+
+// ProofOfProcessPHashChunk represents a PHashChunk event raised by the ProofOfProcess contract.
+type ProofOfProcessPHashChunk struct {
+	Key            *big.Int
+	SessionId      *big.Int
+	FinalWorkPHash [32]byte
+	Raw            *types.Log // Blockchain specific contextual infos
+}
+
+const ProofOfProcessPHashChunkEventName = "PHashChunk"
+
+// ContractEventName returns the user-defined event name.
+func (ProofOfProcessPHashChunk) ContractEventName() string {
+	return ProofOfProcessPHashChunkEventName
+}
+
+// UnpackPHashChunkEvent is the Go binding that unpacks the event data emitted
+// by contract.
+//
+// Solidity: event PHashChunk(uint256 indexed key, uint256 indexed sessionId, bytes32 finalWorkPHash)
+func (proofOfProcess *ProofOfProcess) UnpackPHashChunkEvent(log *types.Log) (*ProofOfProcessPHashChunk, error) {
+	event := "PHashChunk"
+	if len(log.Topics) == 0 {
+		return nil, bind.ErrNoEventSignature
+	}
+	if log.Topics[0] != proofOfProcess.abi.Events[event].ID {
+		return nil, bind.ErrEventSignatureMismatch
+	}
+	out := new(ProofOfProcessPHashChunk)
 	if len(log.Data) > 0 {
 		if err := proofOfProcess.abi.UnpackIntoInterface(out, event, log.Data); err != nil {
 			return nil, err

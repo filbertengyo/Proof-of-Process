@@ -53,6 +53,15 @@ contract ProofOfProcess is Upgradeable {
     /// Longest `reason` submitVerdict accepts, in bytes. Longer reports belong off-chain, linked from the reason.
     uint256 public constant MAX_REASON_LENGTH = 1024;
 
+    /// The perceptual-hash index: finalizeSession splits finalWorkPHash into PHASH_CHUNKS chunks of PHASH_CHUNK_BITS
+    /// bits and emits a PHashChunk event for each, keyed by phashChunkKey. Two hashes that differ in fewer than
+    /// PHASH_CHUNKS bits share at least one chunk, so a client finds similar works by asking the node for the keys of
+    /// its own hash's chunks (and, to reach further, of their near variants) instead of reading every finished work.
+    /// The version is part of every key, so a later layout can be indexed next to this one without mixing them.
+    uint256 public constant PHASH_INDEX_VERSION = 1;
+    uint256 public constant PHASH_CHUNKS = 16;
+    uint256 public constant PHASH_CHUNK_BITS = 16;
+
     /// Number of sessions opened; session ids run from 1 to sessionCount.
     uint256 public sessionCount;
     mapping(uint256 sessionId => Session) internal _sessions;
@@ -66,6 +75,7 @@ contract ProofOfProcess is Upgradeable {
     event SessionOpened(uint256 indexed sessionId, address indexed artist, address indexed sessionKey);
     event CheckpointSubmitted(uint256 indexed sessionId, uint64 index, bytes32 checkpointHash, bytes32 chainHead);
     event SessionFinalized(uint256 indexed sessionId, bytes32 finalWorkPHash, bytes32 filesCid);
+    event PHashChunk(uint256 indexed key, uint256 indexed sessionId, bytes32 finalWorkPHash);
     event SessionWithdrawn(uint256 indexed sessionId);
     event VerdictSubmitted(uint256 indexed sessionId, address indexed verifier, Verdict verdict, string reason);
 
@@ -119,7 +129,8 @@ contract ProofOfProcess is Upgradeable {
 
     /// Closes a session with at least one checkpoint, recording the final work's perceptual hash and where the session's
     /// files are: filesCid is the sha2-256 digest of its IPFS folder's CID. SessionFinalized is also the request for
-    /// verifiers to judge it.
+    /// verifiers to judge it. The hash is indexed by its chunks (PHashChunk), computed here from the hash itself, so
+    /// the index always matches what is stored.
     function finalizeSession(uint256 sessionId, bytes32 finalWorkPHash, bytes32 filesCid) external {
         Session storage s = _artistSession(sessionId, SessionStatus.Open);
         if (s.checkpointCount == 0) revert NoCheckpoints(sessionId);
@@ -130,6 +141,21 @@ contract ProofOfProcess is Upgradeable {
         s.finalWorkPHash = finalWorkPHash;
         s.filesCid = filesCid;
         emit SessionFinalized(sessionId, finalWorkPHash, filesCid);
+        for (uint256 i = 0; i < PHASH_CHUNKS; i++) {
+            emit PHashChunk(phashChunkKey(i, phashChunk(finalWorkPHash, i)), sessionId, finalWorkPHash);
+        }
+    }
+
+    /// Chunk `index` of a perceptual hash, counting from its most significant bits: chunk 0 is the hash's first two
+    /// bytes as written in hex.
+    function phashChunk(bytes32 pHash, uint256 index) public pure returns (uint256) {
+        return (uint256(pHash) >> (256 - PHASH_CHUNK_BITS * (index + 1))) & ((1 << PHASH_CHUNK_BITS) - 1);
+    }
+
+    /// The PHashChunk key for `value` at chunk `index`: version << 32 | index << 16 | value. Clients build the same
+    /// keys to look a hash up.
+    function phashChunkKey(uint256 index, uint256 value) public pure returns (uint256) {
+        return (PHASH_INDEX_VERSION << 32) | (index << PHASH_CHUNK_BITS) | value;
     }
 
     /// Marks an open or finalized session as withdrawn by its artist. Its record and verdicts stay readable.

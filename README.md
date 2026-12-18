@@ -20,8 +20,8 @@ notion of artist identity.
 
 ```mermaid
 flowchart TB
-    C["Canvas app<br/>(artist key + session key)"]
-    V["Dashboard<br/>(verifier client)"]
+    C["Canvas app<br/>(artist wallet + session key)"]
+    V["Verify page<br/>(/verify, verifier client)"]
     O["Verifier oracles"]
     IPFS["IPFS<br/>(process log slices)"]
     P["ProofOfProcess<br/>(chain)"]
@@ -32,8 +32,8 @@ flowchart TB
     P -->|"SessionFinalized"| O
     O -->|"fetch files, check against hashes"| IPFS
     O -->|"submitVerdict (verdict, reason)"| P
-    V -->|"verifyWork, verdictsFrom, eth_getLogs"| P
-    V -->|"fetch files, check against hashes"| IPFS
+    V -->|"verifyWork, verdictsOf / verdictsFrom, eth_getLogs"| P
+    V -.->|"links to the session's files"| IPFS
 ```
 
 | Component                                                                    | Role                                                                                                 |
@@ -43,7 +43,7 @@ flowchart TB
 | [IPFS](#ipfs) (dev node only)                                                | Holds the raw process log, one slice per checkpoint; their hashes are on-chain                       |
 | [Storage provider plugin](frontend/README.md#storage-provider-plugin)        | Deployer-supplied module the Canvas loads at runtime to upload a session's files; none is built in   |
 | [Verifier oracle](oracle/README.md) (example)                                | Off-chain service that judges a finalized session and submits a verdict and a reason to the contract |
-| Dashboard (planned)                                                          | Verifier client, separate from the Canvas: shows the record, the verdicts and their reasons          |
+| [Verify page](frontend/README.md#verifying-a-work) (`/verify`)               | Verifier client in the frontend: finds sessions and shows the record, the verdicts and their reasons |
 
 Everything a verifier needs ("is this work recorded, by which address, what was the process?") comes from the chain
 and from files checked against it, so no server has to be trusted.
@@ -61,7 +61,8 @@ Two kinds of hash are used side by side:
 - **cryptographic hashes** (keccak/SHA-256) for exact integrity: one changed byte changes the hash;
 - a **perceptual hash** of the final work, to find the same image after resizing or re-encoding. It is a PDQ hash
   (256 bits) of the replayed log's image: all layers over white, at the log's size. Nobody checks it yet (see
-  [Limitations](#limitations)).
+  [Limitations](#limitations)). The contract indexes it in events, so similar works can be found from the chain alone
+  (see [Finding a work](#finding-a-work)).
 
 ### Checkpoints
 The Canvas computes each checkpoint and a verifier recomputes it from the files on IPFS, so both must follow this
@@ -104,8 +105,9 @@ exactly.
    current head, so checkpoints can't be reordered, swapped or dropped, and sets the new head to
    `keccak256(abi.encode(prevHead, checkpointHash))`.
 3. **Finish.** The artist calls `finalizeSession(sessionId, finalWorkPHash, filesCid)` with the final work's
-   perceptual hash and the CID of the session's folder. At least one checkpoint is required. The Canvas then returns
-   the session key's remaining ETH to the artist.
+   perceptual hash and the CID of the session's folder. At least one checkpoint is required. The contract also
+   indexes the perceptual hash (see [Finding a work](#finding-a-work)). The Canvas then returns the session key's
+   remaining ETH to the artist.
 4. **Verify.** Verifier oracles pick up `SessionFinalized`, check the session and each submit a verdict and a reason
    (see [Verdicts](#verdicts)).
 5. **Withdraw.** At any time the artist can `withdrawSession`, marking an open or finalized session as withdrawn. The
@@ -133,11 +135,28 @@ The contract only **aggregates**:
 
 It never decides anything from them: verdicts don't change a session's status, block any action or feed into any other
 check. `verdictsFrom(sessionId, verifiers)` returns chosen verifiers' verdicts with their reasons, and
-`verdictsOf(sessionId, offset, limit)` pages through all of them; the Dashboard shows them alongside the record.
+`verdictsOf(sessionId, offset, limit)` pages through all of them; the verify page shows them alongside the record.
 
 Anyone can run a verifier oracle; the contract has no list of approved verifiers. The counts are therefore only a
-summary, since one party can submit from many addresses. The Dashboard shows which address gave each verdict and lets
-the user choose which verifiers to trust.
+summary, since one party can submit from many addresses. The verify page doesn't rank or weigh verdicts: it shows
+which address gave each one, reads them a page at a time, and lets the viewer filter them by verdict and by verifier
+address. Nothing about the filter is saved. A verifier's full address is looked up directly with `verdictsFrom`, so a
+trusted verifier's verdict is found however many others there are.
+
+### Finding a work
+The verify page (`/verify`) finds sessions three ways, all from the chain:
+- **by session number:** `verifyWork` and the verdicts;
+- **by artist address:** `SessionOpened` events, whose `artist` is indexed;
+- **by image:** the page computes the image's perceptual hash and looks it up in the contract's perceptual-hash index.
+  `finalizeSession` splits the hash into 16 chunks of 16 bits and emits a `PHashChunk` event for each, keyed by its
+  position and value. Two hashes up to 31 bits apart (PDQ's usual match threshold) always have a chunk that differs
+  in at most one bit, so the page asks for its own chunks and their one-bit variants (272 keys), and checks each
+  candidate's real distance. The node's log index does the filtering, so a lookup doesn't read every finished work.
+  Details in [smart-contract/README.md](smart-contract/README.md#proof-of-process-proofofprocess).
+
+There is no backend or indexer of our own: the node's log index answers these lookups. A node serving the page should
+index its whole log history, and hosted RPC providers that cap the block range or results of log queries limit
+searches by artist and by image.
 
 ### Timing
 A checkpoint's block shows that it existed by that block's time. Nothing shows how long before that it was made: a
@@ -145,9 +164,11 @@ client could prepare a whole session in advance and submit it checkpoint by chec
 shortly before it was committed rests on the Canvas capturing honestly, like the rest of the process.
 
 ### Keys
-- **Artist key**: the on-chain identity, used only to open, finish and withdraw a session. For now the artist pastes a
-  private key into the Canvas, which uses it for one transaction and discards it; it is never stored. All signing goes
-  through one signer module so that MetaMask can replace this without touching the rest of the app.
+- **Artist key**: the on-chain identity, used only to open, finish and withdraw a session, and to top up the session
+  key. The artist signs with a browser wallet such as MetaMask (any wallet found through EIP-6963), which keeps the
+  key out of the page; the Canvas asks the wallet to switch to, or add, the chain it is configured for. Where there is
+  no wallet, the artist can paste a private key instead, which the Canvas uses for one transaction and discards; it
+  is never stored.
 - **Session key**: one per session, generated and stored by the Canvas. It can only submit checkpoints to its own
   session: it can't finalize or withdraw, and it can't touch other sessions.
 
@@ -155,16 +176,16 @@ The contract has no admin or other runtime role. Anyone can open a session; only
 it.
 
 ### Trust model
-| Party                       | Trusted for                                  | If it misbehaves                                                                                            |
-|-----------------------------|----------------------------------------------|-------------------------------------------------------------------------------------------------------------|
-| Canvas / artist's device    | Honest capture of the process and its timing | Can record a fake or pre-made process; the chain only guarantees the record wasn't changed afterwards       |
-| Session key                 | Its session's checkpoints                    | If leaked (XSS, malware), can corrupt that session's chain and lose its ETH; can't finalize or withdraw     |
-| Artist key (pasted for now) | The artist's sessions                        | While pasted into the page, anything running there can steal it; MetaMask will remove that exposure         |
-| Chain                       | Ordering, timestamps and keeping history     | On the proof of concept's single node, the operator controls all three; a public chain removes this         |
-| Proxy owner (deployer)      | Contract code                                | Can upgrade the contracts to any code; "no admin" means no runtime role, not no point of trust              |
-| IPFS pinning                | Keeping files available                      | Can lose files but not alter them unnoticed                                                                 |
-| Storage provider plugin     | Uploading the session's files                | Can lose files but not alter them unnoticed; runs in the page, so as trusted as whoever serves the frontend |
-| Verifier oracle             | Its own verdicts, only by those who trust it | Can give wrong or dishonest verdicts; can't change the record or other verifiers' verdicts                  |
+| Party                         | Trusted for                                  | If it misbehaves                                                                                                                                                                 |
+|-------------------------------|----------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Canvas / artist's device      | Honest capture of the process and its timing | Can record a fake or pre-made process; the chain only guarantees the record wasn't changed afterwards                                                                            |
+| Session key                   | Its session's checkpoints                    | If leaked (XSS, malware), can corrupt that session's chain and lose its ETH; can't finalize or withdraw                                                                          |
+| Artist key (wallet or pasted) | The artist's sessions                        | If pasted, anything running in the page can steal it; a wallet keeps it out of the page, though the page can still ask the wallet to sign (the artist confirms each transaction) |
+| Chain                         | Ordering, timestamps and keeping history     | On the proof of concept's single node, the operator controls all three; a public chain removes this                                                                              |
+| Proxy owner (deployer)        | Contract code                                | Can upgrade the contracts to any code; "no admin" means no runtime role, not no point of trust                                                                                   |
+| IPFS pinning                  | Keeping files available                      | Can lose files but not alter them unnoticed                                                                                                                                      |
+| Storage provider plugin       | Uploading the session's files                | Can lose files but not alter them unnoticed; runs in the page, so as trusted as whoever serves the frontend                                                                      |
+| Verifier oracle               | Its own verdicts, only by those who trust it | Can give wrong or dishonest verdicts; can't change the record or other verifiers' verdicts                                                                                       |
 
 ### Limitations
 - Someone can trace another artist's work in the Canvas and produce a fully valid record. The checkpoints show the
@@ -182,11 +203,9 @@ it.
 ### Not settled yet
 - When a checkpoint is made. The Canvas offers several rules to compare, live and on recorded sessions (see
   [frontend/README.md](frontend/README.md#checkpoint-frequency)).
-- Indexing final works by perceptual hash (as events) so similar works can be found from the chain alone.
 - The example verifier's analysis method beyond its first simple rules (see [oracle/README.md](oracle/README.md#analysis)):
   speed and curvature, tracing, replay.
 - The format of `reason` (free text, or a code plus a link to a full report on IPFS).
-- How the Dashboard's list of trusted verifiers is chosen.
 - Out of scope: artist identity, and paying verifier oracles.
 
 ## Prerequisites
@@ -225,11 +244,12 @@ make up        # start everything (deploys contracts, rebuilds images)
 make contracts # redeploy contracts to the running chain and apply the new addresses, without rebuilding
 make restart   # apply .env changes to the running stack, without deploying or rebuilding
 make down      # stop everything
-make account   # create a dev-chain key with 10 ETH, to paste into the Canvas as the artist key
+make account   # create a dev-chain key with 10 ETH, to paste into the Canvas or import into MetaMask
 ```
 
-`make account ADDRESS=0x…` funds an existing address instead, and `ETH=…` changes the amount. It sends from geth's
-unlocked `--dev` account, so it only works on the dev chain.
+`make account ADDRESS=0x…` funds an existing address instead, such as a MetaMask account, and `ETH=…` changes the
+amount. It sends from geth's unlocked `--dev` account, so it only works on the dev chain. MetaMask setup for the dev
+chain is in [frontend/README.md](frontend/README.md#sessions-and-keys).
 
 `make up` runs in order:
 1. Starts the dev chain.

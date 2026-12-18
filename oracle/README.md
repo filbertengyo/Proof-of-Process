@@ -5,8 +5,9 @@ reason on-chain. See [Verdicts](../README.md#verdicts) for what a verifier oracl
 [the contract's docs](../smart-contract/README.md#proof-of-process-proofofprocess) for `submitVerdict`.
 
 > [!NOTE]
-> This is an example verifier with a simple, rule-based analysis. It has been tested with mocks of the chain and of
-> IPFS, not end to end: the Canvas doesn't upload files or send transactions yet.
+> This is an example verifier with a simple, rule-based analysis. Besides its tests with mocks of the chain and of
+> IPFS, it has been run against sessions recorded by the Canvas, checking their files against the on-chain hashes,
+> but without submitting verdicts and without enough drawings to exercise the analysis rules.
 
 ## What it does
 
@@ -92,7 +93,8 @@ oracle only logs its verdicts.
 
 ## Still to do
 
-- **End-to-end test:** once the Canvas uploads its files and sends its transactions.
+- **End-to-end test with verdicts:** run with `VERIFIER_PRIVATE_KEY` set, on enough Canvas drawings to exercise the
+  analysis rules.
 
 ## Configuration
 

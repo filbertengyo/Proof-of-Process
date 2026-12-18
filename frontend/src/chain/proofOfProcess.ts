@@ -310,25 +310,101 @@ export async function sessionsOfArtist(artist: Address): Promise<bigint[]> {
 	);
 }
 
-/** Every finalized session's id and perceptual hash, oldest first. */
-export async function finalizedWorks(): Promise<
-	{ sessionId: bigint; finalWorkPHash: Hex }[]
-> {
-	const logs = await publicClient().getContractEvents({
-		address: contractAddress(),
-		abi: proofOfProcessAbi,
-		eventName: "SessionFinalized",
-		fromBlock: "earliest",
-	});
-	return logs.flatMap((l) =>
-		l.args.sessionId === undefined || !l.args.finalWorkPHash
-			? []
-			: [
-					{
-						sessionId: l.args.sessionId,
-						finalWorkPHash: l.args.finalWorkPHash,
-					},
-				],
+/** The contract's perceptual-hash index layout. */
+export async function readPHashLayout(): Promise<{
+	version: bigint;
+	chunks: number;
+	chunkBits: number;
+}> {
+	const client = publicClient();
+	const address = contractAddress();
+	const [version, chunks, chunkBits] = await Promise.all([
+		client.readContract({
+			address,
+			abi: proofOfProcessAbi,
+			functionName: "PHASH_INDEX_VERSION",
+		}),
+		client.readContract({
+			address,
+			abi: proofOfProcessAbi,
+			functionName: "PHASH_CHUNKS",
+		}),
+		client.readContract({
+			address,
+			abi: proofOfProcessAbi,
+			functionName: "PHASH_CHUNK_BITS",
+		}),
+	]);
+	return { version, chunks: Number(chunks), chunkBits: Number(chunkBits) };
+}
+
+/**
+ * Keys per log query. geth allows 1000 per filter position by default; hosted providers don't document theirs, so a
+ * batch the node refuses is split and retried.
+ */
+const KEY_BATCH = 500;
+
+/**
+ * The finished works indexed under any of `keys` (PHashChunk events), each once, with its perceptual hash. The node's
+ * log index does the filtering, so only candidates come back, not every finished work.
+ */
+export async function worksByPHashKeys(
+	keys: bigint[],
+): Promise<{ sessionId: bigint; finalWorkPHash: Hex }[]> {
+	const batches: bigint[][] = [];
+	for (let i = 0; i < keys.length; i += KEY_BATCH) {
+		batches.push(keys.slice(i, i + KEY_BATCH));
+	}
+	const found = new Map<bigint, Hex>();
+	for (const logs of await Promise.all(batches.map(chunkLogs))) {
+		for (const l of logs) found.set(l.sessionId, l.finalWorkPHash);
+	}
+	return [...found].map(([sessionId, finalWorkPHash]) => ({
+		sessionId,
+		finalWorkPHash,
+	}));
+}
+
+async function chunkLogs(
+	keys: bigint[],
+): Promise<{ sessionId: bigint; finalWorkPHash: Hex }[]> {
+	try {
+		const logs = await publicClient().getContractEvents({
+			address: contractAddress(),
+			abi: proofOfProcessAbi,
+			eventName: "PHashChunk",
+			args: { key: keys },
+			fromBlock: "earliest",
+		});
+		return logs.flatMap((l) =>
+			l.args.sessionId === undefined || !l.args.finalWorkPHash
+				? []
+				: [
+						{
+							sessionId: l.args.sessionId,
+							finalWorkPHash: l.args.finalWorkPHash,
+						},
+					],
+		);
+	} catch (err) {
+		if (keys.length < 2 || !isFilterTooLarge(err)) throw err;
+		const half = Math.ceil(keys.length / 2);
+		const [a, b] = await Promise.all([
+			chunkLogs(keys.slice(0, half)),
+			chunkLogs(keys.slice(half)),
+		]);
+		return [...a, ...b];
+	}
+}
+
+/** Whether the node refused a log filter for having too many values ("exceed max topics" on geth). */
+export function isFilterTooLarge(err: unknown): boolean {
+	const text =
+		err instanceof BaseError ? `${err.message} ${err.details}` : String(err);
+	// Not "rate limit exceeded": splitting would only send more requests. geth says "exceed max topics" or "exceed
+	// max addresses or topics per search position".
+	return /exceeds? (the )?max(imum)? (number of )?(addresses|topics)|too many (topics|addresses)/i.test(
+		text,
 	);
 }
 

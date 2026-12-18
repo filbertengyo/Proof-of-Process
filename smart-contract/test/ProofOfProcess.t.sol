@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.13;
 
-import {Test} from "forge-std/Test.sol";
+import {Test, Vm} from "forge-std/Test.sol";
 import {ProofOfProcess} from "../src/ProofOfProcess.sol";
 import {Proxy} from "../src/Proxy.sol";
 
@@ -204,6 +204,96 @@ contract ProofOfProcessTest is Test {
         assertEq(s.finalWorkPHash, PHASH);
         assertEq(s.filesCid, CID);
         assertEq(s.chainHead, h2);
+    }
+
+    bytes32 constant KNOWN = 0x0123456789abcdeffedcba987654321000112233445566778899aabbccddeeff;
+    bytes32 constant CHUNK_EVENT = keccak256("PHashChunk(uint256,uint256,bytes32)");
+
+    function test_PHashChunk_SplitsFromTheTop() public view {
+        assertEq(pop.phashChunk(KNOWN, 0), 0x0123);
+        assertEq(pop.phashChunk(KNOWN, 1), 0x4567);
+        assertEq(pop.phashChunk(KNOWN, 4), 0xfedc);
+        assertEq(pop.phashChunk(KNOWN, 15), 0xeeff);
+    }
+
+    function test_PHashChunkKey_Layout() public view {
+        assertEq(pop.phashChunkKey(0, 0x0123), (uint256(1) << 32) | 0x0123);
+        assertEq(pop.phashChunkKey(15, 0xeeff), (uint256(1) << 32) | (uint256(15) << 16) | 0xeeff);
+        assertEq(pop.PHASH_INDEX_VERSION(), 1);
+        assertEq(pop.PHASH_CHUNKS() * pop.PHASH_CHUNK_BITS(), 256);
+    }
+
+    /// The PHashChunk events `logs` hold, as (key, sessionId, hash), in order.
+    function chunkEvents(Vm.Log[] memory logs)
+        internal
+        pure
+        returns (uint256[] memory keys, uint256[] memory ids, bytes32[] memory hashes)
+    {
+        uint256 n;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] == CHUNK_EVENT) n++;
+        }
+        keys = new uint256[](n);
+        ids = new uint256[](n);
+        hashes = new bytes32[](n);
+        n = 0;
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] != CHUNK_EVENT) continue;
+            keys[n] = uint256(logs[i].topics[1]);
+            ids[n] = uint256(logs[i].topics[2]);
+            hashes[n] = abi.decode(logs[i].data, (bytes32));
+            n++;
+        }
+    }
+
+    function test_Finalize_IndexesPHashChunks() public {
+        (uint256 id,) = twoCheckpoints();
+        vm.recordLogs();
+        vm.prank(artist);
+        pop.finalizeSession(id, KNOWN, CID);
+
+        (uint256[] memory keys, uint256[] memory ids, bytes32[] memory hashes) = chunkEvents(vm.getRecordedLogs());
+        assertEq(keys.length, 16);
+        for (uint256 i = 0; i < 16; i++) {
+            // Chunk i of KNOWN is its hex digits 4i..4i+3.
+            uint256 value = (uint256(KNOWN) >> (240 - 16 * i)) & 0xffff;
+            assertEq(keys[i], (uint256(1) << 32) | (i << 16) | value, "key");
+            assertEq(ids[i], id, "sessionId");
+            assertEq(hashes[i], KNOWN, "hash");
+        }
+    }
+
+    function test_Finalize_SameImageIndexedForEachSession() public {
+        (uint256 a,) = twoCheckpoints();
+        (uint256 b,) = twoCheckpoints();
+        vm.recordLogs();
+        vm.startPrank(artist);
+        pop.finalizeSession(a, KNOWN, CID);
+        pop.finalizeSession(b, KNOWN, CID);
+        vm.stopPrank();
+
+        (uint256[] memory keys, uint256[] memory ids,) = chunkEvents(vm.getRecordedLogs());
+        assertEq(keys.length, 32);
+        for (uint256 i = 0; i < 16; i++) {
+            assertEq(keys[i], keys[16 + i]);
+            assertEq(ids[i], a);
+            assertEq(ids[16 + i], b);
+        }
+    }
+
+    /// The guarantee clients rely on: flipping up to PHASH_CHUNKS - 1 bits leaves at least one chunk unchanged.
+    function testFuzz_PHashChunks_ShareOneWithin15Bits(bytes32 h, uint256 seed, uint8 flips) public view {
+        flips = uint8(bound(flips, 0, 15));
+        uint256 mask;
+        for (uint256 i = 0; i < flips; i++) {
+            mask |= uint256(1) << (uint256(keccak256(abi.encode(seed, i))) % 256);
+        }
+        bytes32 other = h ^ bytes32(mask);
+        bool shared;
+        for (uint256 i = 0; i < 16; i++) {
+            if (pop.phashChunk(h, i) == pop.phashChunk(other, i)) shared = true;
+        }
+        assertTrue(shared);
     }
 
     function test_Finalize_RejectsNoCheckpoints() public {

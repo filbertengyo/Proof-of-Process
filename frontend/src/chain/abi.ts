@@ -16,6 +16,45 @@ export const proofOfProcessAbi = [
 	},
 	{
 		type: "function",
+		name: "PHASH_CHUNKS",
+		inputs: [],
+		outputs: [
+			{
+				name: "",
+				type: "uint256",
+				internalType: "uint256",
+			},
+		],
+		stateMutability: "view",
+	},
+	{
+		type: "function",
+		name: "PHASH_CHUNK_BITS",
+		inputs: [],
+		outputs: [
+			{
+				name: "",
+				type: "uint256",
+				internalType: "uint256",
+			},
+		],
+		stateMutability: "view",
+	},
+	{
+		type: "function",
+		name: "PHASH_INDEX_VERSION",
+		inputs: [],
+		outputs: [
+			{
+				name: "",
+				type: "uint256",
+				internalType: "uint256",
+			},
+		],
+		stateMutability: "view",
+	},
+	{
+		type: "function",
 		name: "finalizeSession",
 		inputs: [
 			{
@@ -74,6 +113,54 @@ export const proofOfProcessAbi = [
 			},
 		],
 		stateMutability: "payable",
+	},
+	{
+		type: "function",
+		name: "phashChunk",
+		inputs: [
+			{
+				name: "pHash",
+				type: "bytes32",
+				internalType: "bytes32",
+			},
+			{
+				name: "index",
+				type: "uint256",
+				internalType: "uint256",
+			},
+		],
+		outputs: [
+			{
+				name: "",
+				type: "uint256",
+				internalType: "uint256",
+			},
+		],
+		stateMutability: "pure",
+	},
+	{
+		type: "function",
+		name: "phashChunkKey",
+		inputs: [
+			{
+				name: "index",
+				type: "uint256",
+				internalType: "uint256",
+			},
+			{
+				name: "value",
+				type: "uint256",
+				internalType: "uint256",
+			},
+		],
+		outputs: [
+			{
+				name: "",
+				type: "uint256",
+				internalType: "uint256",
+			},
+		],
+		stateMutability: "pure",
 	},
 	{
 		type: "function",
@@ -404,6 +491,31 @@ export const proofOfProcessAbi = [
 				type: "uint64",
 				indexed: false,
 				internalType: "uint64",
+			},
+		],
+		anonymous: false,
+	},
+	{
+		type: "event",
+		name: "PHashChunk",
+		inputs: [
+			{
+				name: "key",
+				type: "uint256",
+				indexed: true,
+				internalType: "uint256",
+			},
+			{
+				name: "sessionId",
+				type: "uint256",
+				indexed: true,
+				internalType: "uint256",
+			},
+			{
+				name: "finalWorkPHash",
+				type: "bytes32",
+				indexed: false,
+				internalType: "bytes32",
 			},
 		],
 		anonymous: false,

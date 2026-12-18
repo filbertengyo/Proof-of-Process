@@ -272,7 +272,11 @@ Its header comment shows how to type-check it against `src/storage/types.ts`.
 - **an artist's address:** their sessions, newest first, from `SessionOpened` events.
 - **a perceptual hash,** or an image dropped or picked on the page, which is hashed in the browser the way a finished
   drawing is (PDQ over white, see [Perceptual hash](#perceptual-hash)): the finished works whose hash is within 31 of
-  256 bits, closest first, from `SessionFinalized` events. A resized or re-encoded copy of a work still matches.
+  256 bits, closest first. A resized or re-encoded copy of a work still matches. The candidates come from the
+  contract's perceptual-hash index (see
+  [smart-contract/README.md](../smart-contract/README.md#proof-of-process-proofofprocess), "Finding works by image"):
+  the page reads the index layout from the contract, asks for the 272 chunk keys that can reach 31 bits, and checks
+  each candidate's real distance.
 
 The query is kept in the URL (`?session=12`, `?artist=0x…`, `?phash=0x…`), so a result can be shared.
 
@@ -292,8 +296,11 @@ use event logs:
   so the node's log index finds them: geth 1.16+ answers in time that follows the matches rather than scanning every
   block. A node serving this page should index all of its log history (geth `--history.logs 0`; by default it keeps
   about a year), and some public RPC providers refuse log queries over long block ranges whatever their index.
-- **By image** can't be filtered by the node: similarity isn't a log filter, so the browser downloads every finished
-  work's hash and compares them, which grows with the number of finished works.
+- **By image** also goes through the node's log index, on the `PHashChunk` events: one query with 272 keys returns
+  only works that share a chunk (or nearly) with the image, not every finished work. geth allows 1000 values per
+  filter position (`--rpc.logquerylimit`); a node that refuses a filter as too large gets it split in halves until it
+  accepts. Hosted providers don't document such a limit, but do cap block ranges and results, which apply here as to
+  any log query.
 
 - `src/verify/query.test.ts` and `src/verify/verdicts.test.ts` cover reading the search box, hash distances and
   matching, the folder CID, and the filters.

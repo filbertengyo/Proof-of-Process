@@ -109,6 +109,75 @@ export function matchWorks<T extends { finalWorkPHash: Hex }>(
 		.sort((a, b) => a.distance - b.distance);
 }
 
+/** The contract's perceptual-hash index layout (PHASH_INDEX_VERSION, PHASH_CHUNKS, PHASH_CHUNK_BITS). */
+export interface PHashIndexLayout {
+	version: bigint;
+	chunks: number;
+	chunkBits: number;
+}
+
+/** Chunk `index` of a perceptual hash, counting from its most significant bits, as the contract's phashChunk. */
+export function phashChunk(
+	hash: Hex,
+	index: number,
+	layout: PHashIndexLayout,
+): number {
+	const shift = BigInt(256 - layout.chunkBits * (index + 1));
+	const mask = (1n << BigInt(layout.chunkBits)) - 1n;
+	return Number((BigInt(hash) >> shift) & mask);
+}
+
+/** The PHashChunk key for `value` at chunk `index`, as the contract's phashChunkKey. */
+export function phashChunkKey(
+	layout: PHashIndexLayout,
+	index: number,
+	value: number,
+): bigint {
+	if (layout.version !== 1n) {
+		throw new Error(
+			`The contract's image index is version ${layout.version}; this page only knows version 1`,
+		);
+	}
+	return (1n << 32n) | (BigInt(index) << 16n) | BigInt(value);
+}
+
+/**
+ * The PHashChunk keys to ask for so that every work within `maxBits` of `hash` is among the results. Hashes that
+ * differ in at most maxBits bits have a chunk that differs in at most floor(maxBits / chunks) bits, so for each chunk
+ * this takes its value and every value within that many bits of it: 16 chunks x (1 + 16) = 272 keys for the default
+ * layout and PHASH_MATCH_BITS. Candidates still need their real distance checked.
+ */
+export function phashLookupKeys(
+	hash: Hex,
+	layout: PHashIndexLayout,
+	maxBits = PHASH_MATCH_BITS,
+): bigint[] {
+	const radius = Math.floor(maxBits / layout.chunks);
+	const keys: bigint[] = [];
+	for (let index = 0; index < layout.chunks; index++) {
+		for (const value of nearValues(
+			phashChunk(hash, index, layout),
+			layout.chunkBits,
+			radius,
+		)) {
+			keys.push(phashChunkKey(layout, index, value));
+		}
+	}
+	return keys;
+}
+
+/** `value` and every value that differs from it in at most `radius` of its `bits` bits. */
+function nearValues(value: number, bits: number, radius: number): number[] {
+	const out: number[] = [];
+	const flip = (v: number, from: number, left: number) => {
+		out.push(v);
+		if (left === 0) return;
+		for (let b = from; b < bits; b++) flip(v ^ (1 << b), b + 1, left - 1);
+	};
+	flip(value, 0, radius);
+	return out;
+}
+
 const DAG_PB = 0x70;
 const SHA2_256 = 0x12;
 

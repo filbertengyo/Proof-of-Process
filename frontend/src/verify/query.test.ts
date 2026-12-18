@@ -6,7 +6,11 @@ import {
 	folderCid,
 	hammingDistance,
 	matchWorks,
+	type PHashIndexLayout,
 	parseQuery,
+	phashChunk,
+	phashChunkKey,
+	phashLookupKeys,
 	querySearch,
 	searchQuery,
 } from "./query.ts";
@@ -103,5 +107,62 @@ describe("folderCid", () => {
 		const digest = await sha256.digest(new TextEncoder().encode("folder"));
 		const cid = CID.createV1(0x70, digest);
 		expect(folderCid(bytesToHex(digest.digest))).toBe(cid.toString());
+	});
+});
+
+const LAYOUT: PHashIndexLayout = { version: 1n, chunks: 16, chunkBits: 16 };
+// The same hash the contract's tests use.
+const KNOWN: Hex =
+	"0x0123456789abcdeffedcba987654321000112233445566778899aabbccddeeff";
+
+describe("perceptual-hash index", () => {
+	test("splits and keys chunks as the contract does", () => {
+		expect(phashChunk(KNOWN, 0, LAYOUT)).toBe(0x0123);
+		expect(phashChunk(KNOWN, 4, LAYOUT)).toBe(0xfedc);
+		expect(phashChunk(KNOWN, 15, LAYOUT)).toBe(0xeeff);
+		expect(phashChunkKey(LAYOUT, 15, 0xeeff)).toBe(
+			(1n << 32n) | (15n << 16n) | 0xeeffn,
+		);
+	});
+
+	test("refuses an index version it doesn't know", () => {
+		expect(() => phashChunkKey({ ...LAYOUT, version: 2n }, 0, 0)).toThrow(
+			/version 2/,
+		);
+	});
+
+	test("asks for 272 distinct keys, including the hash's own chunks", () => {
+		const keys = phashLookupKeys(KNOWN, LAYOUT);
+		expect(keys).toHaveLength(272);
+		expect(new Set(keys).size).toBe(272);
+		for (let i = 0; i < 16; i++) {
+			expect(keys).toContain(
+				phashChunkKey(LAYOUT, i, phashChunk(KNOWN, i, LAYOUT)),
+			);
+		}
+	});
+
+	test("only exact chunks below 16 bits of reach", () => {
+		expect(phashLookupKeys(KNOWN, LAYOUT, 15)).toHaveLength(16);
+	});
+
+	test("finds every hash up to 31 bits away", () => {
+		// Random hashes and up to 31 flipped bits: the other hash's own keys always meet the lookup keys.
+		let seed = 1;
+		const rand = () => {
+			seed = (seed * 1103515245 + 12345) % 2 ** 31;
+			return seed;
+		};
+		for (let run = 0; run < 500; run++) {
+			let h = 0n;
+			for (let i = 0; i < 8; i++) h = (h << 32n) | BigInt(rand() >>> 0);
+			let other = h;
+			const flips = rand() % 32;
+			for (let i = 0; i < flips; i++) other ^= 1n << BigInt(rand() % 256);
+			const hex = (v: bigint) => `0x${v.toString(16).padStart(64, "0")}` as Hex;
+			const lookup = new Set(phashLookupKeys(hex(h), LAYOUT));
+			const own = phashLookupKeys(hex(other), LAYOUT, 0);
+			expect(own.some((k) => lookup.has(k))).toBe(true);
+		}
 	});
 });
