@@ -26,6 +26,9 @@ import {
 	walletClient,
 } from "./client.ts";
 
+export const VERDICTS = ["None", "Pass", "Fail", "Inconclusive"] as const;
+export type Verdict = (typeof VERDICTS)[number];
+
 export const SESSION_STATUS = [
 	"None",
 	"Open",
@@ -136,8 +139,17 @@ export interface OnChainSession {
 	status: OnChainStatus;
 	checkpointCount: bigint;
 	chainHead: Hex;
+	/** Unix seconds. */
+	startedAt: bigint;
+	/** Unix seconds; 0 unless finalized. */
+	finalizedAt: bigint;
+	/** Zero unless finalized. */
+	finalWorkPHash: Hex;
+	/** The digest of the session's IPFS folder CID; zero unless finalized. */
+	filesCid: Hex;
 }
 
+/** Reads a session. Throws (revertName "UnknownSession") if there is no such session. */
 export async function readSession(sessionId: bigint): Promise<OnChainSession> {
 	const s = await publicClient().readContract({
 		address: contractAddress(),
@@ -151,7 +163,151 @@ export async function readSession(sessionId: bigint): Promise<OnChainSession> {
 		status: SESSION_STATUS[s.status] ?? "None",
 		checkpointCount: s.checkpointCount,
 		chainHead: s.chainHead,
+		startedAt: s.startedAt,
+		finalizedAt: s.finalizedAt,
+		finalWorkPHash: s.finalWorkPHash,
+		filesCid: s.filesCid,
 	};
+}
+
+/** A verifier's current verdict on a session. */
+export interface VerdictRecord {
+	verifier: Address;
+	verdict: Verdict;
+	/** Unix seconds. */
+	timestamp: bigint;
+	/** Free text written by the verifier: untrusted. */
+	reason: string;
+}
+
+const VERDICT_PAGE = 100n;
+
+/** Every verifier's current verdict on a session, in the order they first gave one. */
+export async function readVerdicts(
+	sessionId: bigint,
+): Promise<VerdictRecord[]> {
+	const client = publicClient();
+	const address = contractAddress();
+	const count = await client.readContract({
+		address,
+		abi: proofOfProcessAbi,
+		functionName: "verdictCountOf",
+		args: [sessionId],
+	});
+	const pages: Promise<readonly RawVerdict[]>[] = [];
+	for (let offset = 0n; offset < count; offset += VERDICT_PAGE) {
+		pages.push(
+			client.readContract({
+				address,
+				abi: proofOfProcessAbi,
+				functionName: "verdictsOf",
+				args: [sessionId, offset, VERDICT_PAGE],
+			}),
+		);
+	}
+	return (await Promise.all(pages)).flat().map((v) => ({
+		verifier: v.verifier,
+		verdict: VERDICTS[v.verdict] ?? "None",
+		timestamp: v.timestamp,
+		reason: v.reason,
+	}));
+}
+
+interface RawVerdict {
+	verifier: Address;
+	verdict: number;
+	timestamp: bigint;
+	reason: string;
+}
+
+/** How many current verdicts of each kind a session has: a raw count of addresses, not a score. */
+export async function readVerdictCounts(
+	sessionId: bigint,
+): Promise<{ pass: bigint; fail: bigint; inconclusive: bigint }> {
+	const [pass, fail, inconclusive] = await publicClient().readContract({
+		address: contractAddress(),
+		abi: proofOfProcessAbi,
+		functionName: "verdictCounts",
+		args: [sessionId],
+	});
+	return { pass, fail, inconclusive };
+}
+
+/** One VerdictSubmitted event: a verdict as given at the time, including ones the verifier later replaced. */
+export interface VerdictEvent {
+	verifier: Address;
+	verdict: Verdict;
+	reason: string;
+	blockNumber: bigint;
+	/** Unix seconds, from the block. */
+	timestamp: bigint;
+}
+
+/** Every verdict ever given on a session, oldest first. */
+export async function readVerdictHistory(
+	sessionId: bigint,
+): Promise<VerdictEvent[]> {
+	const client = publicClient();
+	const logs = await client.getContractEvents({
+		address: contractAddress(),
+		abi: proofOfProcessAbi,
+		eventName: "VerdictSubmitted",
+		args: { sessionId },
+		fromBlock: "earliest",
+	});
+	const times = await blockTimes(logs.map((l) => l.blockNumber));
+	return logs.map((l) => ({
+		verifier: l.args.verifier as Address,
+		verdict: VERDICTS[l.args.verdict ?? 0] ?? "None",
+		reason: l.args.reason ?? "",
+		blockNumber: l.blockNumber,
+		timestamp: times.get(l.blockNumber) ?? 0n,
+	}));
+}
+
+async function blockTimes(numbers: bigint[]): Promise<Map<bigint, bigint>> {
+	const client = publicClient();
+	const unique = [...new Set(numbers)];
+	const blocks = await Promise.all(
+		unique.map((blockNumber) => client.getBlock({ blockNumber })),
+	);
+	return new Map(blocks.map((b) => [b.number, b.timestamp]));
+}
+
+/** The ids of the sessions `artist` opened, oldest first. */
+export async function sessionsOfArtist(artist: Address): Promise<bigint[]> {
+	const logs = await publicClient().getContractEvents({
+		address: contractAddress(),
+		abi: proofOfProcessAbi,
+		eventName: "SessionOpened",
+		args: { artist },
+		fromBlock: "earliest",
+	});
+	return logs.flatMap((l) =>
+		l.args.sessionId === undefined ? [] : [l.args.sessionId],
+	);
+}
+
+/** Every finalized session's id and perceptual hash, oldest first. */
+export async function finalizedWorks(): Promise<
+	{ sessionId: bigint; finalWorkPHash: Hex }[]
+> {
+	const logs = await publicClient().getContractEvents({
+		address: contractAddress(),
+		abi: proofOfProcessAbi,
+		eventName: "SessionFinalized",
+		fromBlock: "earliest",
+	});
+	return logs.flatMap((l) =>
+		l.args.sessionId === undefined || !l.args.finalWorkPHash
+			? []
+			: [
+					{
+						sessionId: l.args.sessionId,
+						finalWorkPHash: l.args.finalWorkPHash,
+					},
+				],
+	);
 }
 
 /** Waits for `hash` to be mined; throws if it reverted. */

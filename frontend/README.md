@@ -261,6 +261,30 @@ CAR into the compose IPFS node with `POST /api/v0/dag/import?pin-roots=true` and
 expected root. It assumes the node's API is open, as the dev setup has it (no token; reachable on `127.0.0.1` only).
 Its header comment shows how to type-check it against `src/storage/types.ts`.
 
+## Verifying a work
+
+`/verify` (the "Verify a work" button on `/`) looks a work up on-chain and shows what verifiers said about it
+(`src/verify/`). It only reads the chain, so it needs no key or wallet. One search box takes:
+
+- **a session number:** the session's record from `verifyWork` (artist, status, times, checkpoints, chain head,
+  perceptual hash, and the process files' folder on `IPFS_GATEWAY_URL`), and every verifier's current verdict with
+  its reason (`verdictsOf`). Verdicts a verifier later replaced are listed under its current one, from
+  `VerdictSubmitted` events.
+- **an artist's address:** their sessions, newest first, from `SessionOpened` events.
+- **a perceptual hash,** or an image dropped or picked on the page, which is hashed in the browser the way a finished
+  drawing is (PDQ over white, see [Perceptual hash](#perceptual-hash)): the finished works whose hash is within 31 of
+  256 bits, closest first, from `SessionFinalized` events. A resized or re-encoded copy of a work still matches.
+
+The query is kept in the URL (`?session=12`, `?artist=0x…`, `?phash=0x…`), so a result can be shared. Anyone can
+give verdicts, from as many addresses as they like, so the page doesn't rank or weigh them: the counts are labelled
+as counts of addresses, and the viewer narrows the list down with a filter by verdict and by verifier address
+(clicking an address filters to it), which isn't saved. Reasons are untrusted text and are shown as plain text.
+
+- **No indexer.** Searching by artist or by image reads every matching event from the contract's whole history in the
+  browser. That is fine on the dev chain; on a long-lived public chain it would need a start block or paging.
+- `src/verify/query.test.ts` and `src/verify/verdicts.test.ts` cover reading the search box, hash distances and
+  matching, the folder CID, and the filter.
+
 ## Sessions and keys
 
 The Canvas talks to the `ProofOfProcess` contract at `CONTRACT_PROOF_OF_PROCESS` (`src/chain/proofOfProcess.ts`,
