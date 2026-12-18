@@ -1,9 +1,9 @@
 // The ProofOfProcess contract at CONTRACT_PROOF_OF_PROCESS: the calls the Canvas makes, and reading a session back.
-// Artist calls take an account that is only valid while the artist key is held (see keys/artist.ts), so each one only
-// signs and sends here; waiting for the receipt is separate, after the key is dropped.
+// Artist calls take the wallet client an ArtistSigner hands out, which is only valid while the artist key is held (see
+// keys/artist.ts), so each one only signs and sends here; waiting for the receipt is separate, after the key is
+// dropped. Session-key calls take the session key's local account.
 
 import {
-	type Account,
 	type Address,
 	BaseError,
 	ContractFunctionRevertedError,
@@ -11,11 +11,16 @@ import {
 	type Hex,
 	InsufficientFundsError,
 	isAddress,
+	type LocalAccount,
 	parseEventLogs,
 } from "viem";
 import { env } from "#/env.ts";
 import { proofOfProcessAbi } from "./abi.ts";
-import { publicClient, walletClient } from "./client.ts";
+import {
+	type AccountWalletClient,
+	publicClient,
+	walletClient,
+} from "./client.ts";
 
 export const SESSION_STATUS = [
 	"None",
@@ -48,12 +53,11 @@ export async function contractRef(): Promise<ContractRef> {
 
 /** Sends openSession(sessionKey) with `value` wei for the session key's gas. Returns the transaction hash. */
 export function sendOpenSession(
-	artist: Account,
+	artist: AccountWalletClient,
 	sessionKey: Address,
 	value: bigint,
 ): Promise<Hex> {
-	return walletClient(artist).writeContract({
-		account: artist,
+	return artist.writeContract({
 		chain: null,
 		address: contractAddress(),
 		abi: proofOfProcessAbi,
@@ -78,7 +82,7 @@ export async function waitOpened(
 }
 
 export function sendSubmitCheckpoint(
-	sessionKey: Account,
+	sessionKey: LocalAccount,
 	sessionId: bigint,
 	checkpointHash: Hex,
 	prevHead: Hex,
@@ -94,13 +98,12 @@ export function sendSubmitCheckpoint(
 }
 
 export function sendFinalizeSession(
-	artist: Account,
+	artist: AccountWalletClient,
 	sessionId: bigint,
 	finalWorkPHash: Hex,
 	filesCid: Hex,
 ): Promise<Hex> {
-	return walletClient(artist).writeContract({
-		account: artist,
+	return artist.writeContract({
 		chain: null,
 		address: contractAddress(),
 		abi: proofOfProcessAbi,
@@ -110,11 +113,10 @@ export function sendFinalizeSession(
 }
 
 export function sendWithdrawSession(
-	artist: Account,
+	artist: AccountWalletClient,
 	sessionId: bigint,
 ): Promise<Hex> {
-	return walletClient(artist).writeContract({
-		account: artist,
+	return artist.writeContract({
 		chain: null,
 		address: contractAddress(),
 		abi: proofOfProcessAbi,
@@ -159,7 +161,10 @@ export async function successfulReceipt(hash: Hex, what: string) {
  * Sends everything `from` holds to `to`, less the transfer's own fee. Returns the transaction hash, or null if what it
  * holds doesn't cover the fee. Used to return a session key's leftover gas money to the artist.
  */
-export async function sweep(from: Account, to: Address): Promise<Hex | null> {
+export async function sweep(
+	from: LocalAccount,
+	to: Address,
+): Promise<Hex | null> {
 	const client = publicClient();
 	const [balance, gasPrice] = await Promise.all([
 		client.getBalance({ address: from.address }),

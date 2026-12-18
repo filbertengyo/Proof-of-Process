@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { type Address, UserRejectedRequestError } from "viem";
-import { publicClient, walletClient } from "#/chain/client.ts";
+import { publicClient } from "#/chain/client.ts";
 import { errorMessage } from "#/chain/errors.ts";
 import type { ArtistSigner } from "#/keys/artist.ts";
 import { checkpointsLeft, formatEth, isLow, topUpAmount } from "./gas.ts";
@@ -84,9 +84,8 @@ export function GasStatus({
 		setTopUp({ kind: "signing", amount });
 		try {
 			// Only the signing happens with the key; waiting for the transfer to be mined happens after it is dropped.
-			const hash = await signer.withAccount((account) =>
-				walletClient(account).sendTransaction({
-					account,
+			const hash = await signer.withClient((client) =>
+				client.sendTransaction({
 					chain: null,
 					to: sessionKey,
 					value,

@@ -1,28 +1,29 @@
 // The artist's key (see frontend/README.md, "Sessions and keys"). For now the artist pastes a raw private key; later
-// MetaMask provides the account instead. Everything else only sees an ArtistSigner, so swapping the source changes
-// nothing else.
+// MetaMask provides the account instead. Everything else only sees an ArtistSigner, which hands out a wallet client
+// ready to send as the artist, so swapping the source changes nothing else: the client's transport goes with the key
+// (CHAIN_URL for a pasted key, the wallet for MetaMask), and only this module knows which.
 //
 // The key is asked for at the moment an artist transaction needs it and dropped as soon as that transaction is done:
 // it is never stored or cached, so each artist transaction asks again. JavaScript can't wipe a string from memory,
 // so "dropped" means no reference to it is kept and it is left to the garbage collector.
 
 import {
-	type Account,
 	type Address,
 	type Hex,
 	isAddressEqual,
 	UserRejectedRequestError,
 } from "viem";
 import { type PrivateKeyAccount, privateKeyToAccount } from "viem/accounts";
+import { type AccountWalletClient, walletClient } from "#/chain/client.ts";
 
 export interface ArtistSigner {
 	/**
-	 * Runs `use` with the artist's account and returns its result. The account is valid only during the call. Throws
-	 * UserRejectedRequestError if the artist declines, as MetaMask does, and WrongArtistError if the account isn't
-	 * `expected`.
+	 * Runs `use` with a wallet client that sends as the artist (its `account`) and returns its result. The client is
+	 * valid only during the call. Throws UserRejectedRequestError if the artist declines, as MetaMask does, and
+	 * WrongArtistError if the account isn't `expected`.
 	 */
-	withAccount<T>(
-		use: (account: Account) => Promise<T>,
+	withClient<T>(
+		use: (client: AccountWalletClient) => Promise<T>,
 		expected?: Address,
 	): Promise<T>;
 }
@@ -52,14 +53,14 @@ export class WrongArtistError extends Error {
 /** An ArtistSigner that asks for a raw private key through `prompt` every time it is used. */
 export function rawKeyArtistSigner(prompt: KeyPrompt): ArtistSigner {
 	return {
-		async withAccount(use, expected) {
+		async withClient(use, expected) {
 			const input = await prompt(expected);
 			if (input === null) {
 				throw new UserRejectedRequestError(
 					new Error("The artist cancelled entering their key"),
 				);
 			}
-			return use(artistAccount(input, expected));
+			return use(walletClient(artistAccount(input, expected)));
 		},
 	};
 }

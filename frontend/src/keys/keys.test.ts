@@ -9,6 +9,9 @@ import {
 } from "./artist.ts";
 import { generateSessionKey, sessionKeyAccount } from "./session.ts";
 
+// The signer's client is only built, never used to send, so CHAIN_URL needs a value but nothing behind it.
+vi.mock("#/env.ts", () => ({ env: () => "http://127.0.0.1:8545" }));
+
 // Foundry's first default test account: a well-known key, never to be used for real funds.
 const KEY =
 	"0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
@@ -50,28 +53,28 @@ describe("artistAccount", () => {
 describe("rawKeyArtistSigner", () => {
 	test("gives the account for the entered key", async () => {
 		const signer = rawKeyArtistSigner(async () => KEY);
-		const address = await signer.withAccount(async (a) => a.address);
+		const address = await signer.withClient(async (c) => c.account.address);
 		expect(address).toBe(ADDRESS);
 	});
 
 	test("asks again every time instead of keeping the key", async () => {
 		const prompt = vi.fn(async () => KEY);
 		const signer = rawKeyArtistSigner(prompt);
-		await signer.withAccount(async () => {});
-		await signer.withAccount(async () => {});
+		await signer.withClient(async () => {});
+		await signer.withClient(async () => {});
 		expect(prompt).toHaveBeenCalledTimes(2);
 	});
 
 	test("passes the expected address to the prompt", async () => {
 		const prompt = vi.fn(async () => KEY);
-		await rawKeyArtistSigner(prompt).withAccount(async () => {}, ADDRESS);
+		await rawKeyArtistSigner(prompt).withClient(async () => {}, ADDRESS);
 		expect(prompt).toHaveBeenCalledWith(ADDRESS);
 	});
 
 	test("treats cancelling like a wallet rejection", async () => {
 		const signer = rawKeyArtistSigner(async () => null);
 		const use = vi.fn();
-		await expect(signer.withAccount(use)).rejects.toBeInstanceOf(
+		await expect(signer.withClient(use)).rejects.toBeInstanceOf(
 			UserRejectedRequestError,
 		);
 		expect(use).not.toHaveBeenCalled();
@@ -80,7 +83,7 @@ describe("rawKeyArtistSigner", () => {
 	test("rejects a key that isn't the expected artist's", async () => {
 		const signer = rawKeyArtistSigner(async () => KEY);
 		const use = vi.fn();
-		await expect(signer.withAccount(use, OTHER)).rejects.toBeInstanceOf(
+		await expect(signer.withClient(use, OTHER)).rejects.toBeInstanceOf(
 			WrongArtistError,
 		);
 		expect(use).not.toHaveBeenCalled();
@@ -88,7 +91,7 @@ describe("rawKeyArtistSigner", () => {
 
 	test("rejects malformed input", async () => {
 		const signer = rawKeyArtistSigner(async () => "nope");
-		await expect(signer.withAccount(async () => {})).rejects.toBeInstanceOf(
+		await expect(signer.withClient(async () => {})).rejects.toBeInstanceOf(
 			InvalidKeyError,
 		);
 	});

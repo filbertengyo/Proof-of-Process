@@ -37,9 +37,9 @@ export async function openOnChain(
 	const ref = await contractRef();
 	const value = topUpAmount(await publicClient().getGasPrice());
 	progress("Waiting for your artist key…");
-	const { hash, artist } = await signer.withAccount(async (account) => ({
-		hash: await sendOpenSession(account, session.sessionKey.address, value),
-		artist: account.address,
+	const { hash, artist } = await signer.withClient(async (client) => ({
+		hash: await sendOpenSession(client, session.sessionKey.address, value),
+		artist: client.account.address,
 	}));
 	progress("Waiting for openSession to be confirmed…");
 	const { sessionId, block } = await waitOpened(hash);
@@ -105,9 +105,9 @@ export async function finalizeOnChain(
 	progress: Progress,
 ): Promise<void> {
 	progress("Waiting for your artist key…");
-	const hash = await signer.withAccount(
-		(account) =>
-			sendFinalizeSession(account, onChain.sessionId, finalWorkPHash, filesCid),
+	const hash = await signer.withClient(
+		(client) =>
+			sendFinalizeSession(client, onChain.sessionId, finalWorkPHash, filesCid),
 		onChain.artist,
 	);
 	progress("Waiting for finalizeSession to be confirmed…");
@@ -121,8 +121,8 @@ export async function withdrawOnChain(
 	progress: Progress,
 ): Promise<void> {
 	progress("Waiting for your artist key…");
-	const hash = await signer.withAccount(
-		(account) => sendWithdrawSession(account, onChain.sessionId),
+	const hash = await signer.withClient(
+		(client) => sendWithdrawSession(client, onChain.sessionId),
 		onChain.artist,
 	);
 	progress("Waiting for withdrawSession to be confirmed…");
