@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Address, UserRejectedRequestError } from "viem";
 import { errorMessage } from "#/chain/errors.ts";
 import { env } from "#/env.ts";
-import { rawKeyArtistSigner } from "#/keys/artist.ts";
+import { artistSigner } from "#/keys/artist.ts";
 import { useKeyPrompt } from "#/keys/KeyDialog.tsx";
 import {
 	type CheckpointPolicy,
@@ -103,7 +103,7 @@ export function DrawPage() {
 	const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
 	const { prompt, dialog } = useKeyPrompt();
-	const signer = useMemo(() => rawKeyArtistSigner(prompt), [prompt]);
+	const signer = useMemo(() => artistSigner(prompt), [prompt]);
 	const [checkedKey, setCheckedKey] = useState<Address | null>(null);
 	const navigate = useNavigate();
 
@@ -506,9 +506,9 @@ export function DrawPage() {
 							{checkedKey && (
 								<span
 									className="text-xs text-gray-500"
-									title={`The key you entered belongs to ${checkedKey}. It was not kept.`}
+									title={`The session's artist is ${checkedKey}. Finishing and cancelling need this account.`}
 								>
-									Key is for{" "}
+									Artist{" "}
 									<span className="font-mono">
 										{checkedKey.slice(0, 6)}…{checkedKey.slice(-4)}
 									</span>

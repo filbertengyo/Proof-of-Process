@@ -1,5 +1,5 @@
 // Shows how much gas money the session key holds and lets the artist top it up. A top-up is a plain ETH transfer
-// from the artist to the session key, signed with the artist's key; the contract isn't involved.
+// from the artist to the session key, signed by the artist; the contract isn't involved.
 
 import { useCallback, useEffect, useState } from "react";
 import { type Address, UserRejectedRequestError } from "viem";
@@ -86,7 +86,7 @@ export function GasStatus({
 			// Only the signing happens with the key; waiting for the transfer to be mined happens after it is dropped.
 			const hash = await signer.withClient((client) =>
 				client.sendTransaction({
-					chain: null,
+					chain: client.chain ?? null,
 					to: sessionKey,
 					value,
 				}),

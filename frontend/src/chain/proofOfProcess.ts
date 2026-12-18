@@ -2,6 +2,10 @@
 // Artist calls take the wallet client an ArtistSigner hands out, which is only valid while the artist key is held (see
 // keys/artist.ts), so each one only signs and sends here; waiting for the receipt is separate, after the key is
 // dropped. Session-key calls take the session key's local account.
+//
+// Artist sends pass the client's chain when it has one (a wallet's client does), so viem checks right before sending
+// that the wallet is still on it. A local key's client has none and passes null: it signs for whatever chain CHAIN_URL
+// reports and sends there.
 
 import {
 	type Address,
@@ -58,7 +62,7 @@ export function sendOpenSession(
 	value: bigint,
 ): Promise<Hex> {
 	return artist.writeContract({
-		chain: null,
+		chain: artist.chain ?? null,
 		address: contractAddress(),
 		abi: proofOfProcessAbi,
 		functionName: "openSession",
@@ -104,7 +108,7 @@ export function sendFinalizeSession(
 	filesCid: Hex,
 ): Promise<Hex> {
 	return artist.writeContract({
-		chain: null,
+		chain: artist.chain ?? null,
 		address: contractAddress(),
 		abi: proofOfProcessAbi,
 		functionName: "finalizeSession",
@@ -117,7 +121,7 @@ export function sendWithdrawSession(
 	sessionId: bigint,
 ): Promise<Hex> {
 	return artist.writeContract({
-		chain: null,
+		chain: artist.chain ?? null,
 		address: contractAddress(),
 		abi: proofOfProcessAbi,
 		functionName: "withdrawSession",
