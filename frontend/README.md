@@ -267,23 +267,36 @@ Its header comment shows how to type-check it against `src/storage/types.ts`.
 (`src/verify/`). It only reads the chain, so it needs no key or wallet. One search box takes:
 
 - **a session number:** the session's record from `verifyWork` (artist, status, times, checkpoints, chain head,
-  perceptual hash, and the process files' folder on `IPFS_GATEWAY_URL`), and every verifier's current verdict with
-  its reason (`verdictsOf`). Verdicts a verifier later replaced are listed under its current one, from
-  `VerdictSubmitted` events.
+  perceptual hash, and the process files' folder on `IPFS_GATEWAY_URL`), and the verifiers' current verdicts with
+  their reasons.
 - **an artist's address:** their sessions, newest first, from `SessionOpened` events.
 - **a perceptual hash,** or an image dropped or picked on the page, which is hashed in the browser the way a finished
   drawing is (PDQ over white, see [Perceptual hash](#perceptual-hash)): the finished works whose hash is within 31 of
   256 bits, closest first, from `SessionFinalized` events. A resized or re-encoded copy of a work still matches.
 
-The query is kept in the URL (`?session=12`, `?artist=0x…`, `?phash=0x…`), so a result can be shared. Anyone can
-give verdicts, from as many addresses as they like, so the page doesn't rank or weigh them: the counts are labelled
-as counts of addresses, and the viewer narrows the list down with a filter by verdict and by verifier address
-(clicking an address filters to it), which isn't saved. Reasons are untrusted text and are shown as plain text.
+The query is kept in the URL (`?session=12`, `?artist=0x…`, `?phash=0x…`), so a result can be shared.
 
-- **No indexer.** Searching by artist or by image reads every matching event from the contract's whole history in the
-  browser. That is fine on the dev chain; on a long-lived public chain it would need a start block or paging.
+**Verdicts.** Anyone can give verdicts, from as many addresses as they like, so the page doesn't rank or weigh them,
+and one session may have far more than anyone wants to read. The page reads them a page at a time (`verdictsOf`, 50
+per page, "Load more verdicts"); the counts per verdict come from the contract (`verdictCounts`) and are labelled as
+counts of addresses, not a score. The viewer filters by verdict and by part of a verifier's address over the verdicts
+loaded so far; entering a verifier's whole address (or clicking one) asks the contract for that verifier's verdict
+directly (`verdictsFrom`), however many others there are. A verifier's earlier, replaced verdicts are read from its own
+`VerdictSubmitted` events only when the viewer opens them. Reasons are untrusted text and are shown as plain text.
+Result lists (by artist, by image) show 20 sessions at a time, since each takes two reads.
+
+**How searches scale.** The contract keeps no lookup from an artist, or a perceptual hash, to sessions, so searches
+use event logs:
+
+- **By artist, and a verifier's history,** filter on fields the events index (`artist`; `sessionId` and `verifier`),
+  so the node's log index finds them: geth 1.16+ answers in time that follows the matches rather than scanning every
+  block. A node serving this page should index all of its log history (geth `--history.logs 0`; by default it keeps
+  about a year), and some public RPC providers refuse log queries over long block ranges whatever their index.
+- **By image** can't be filtered by the node: similarity isn't a log filter, so the browser downloads every finished
+  work's hash and compares them, which grows with the number of finished works.
+
 - `src/verify/query.test.ts` and `src/verify/verdicts.test.ts` cover reading the search box, hash distances and
-  matching, the folder CID, and the filter.
+  matching, the folder CID, and the filters.
 
 ## Sessions and keys
 

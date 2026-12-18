@@ -2,8 +2,8 @@ import type { Address } from "viem";
 import { describe, expect, test } from "vitest";
 import type { VerdictEvent, VerdictRecord } from "#/chain/proofOfProcess.ts";
 import {
-	countVerdicts,
 	earlierVerdicts,
+	exactVerifier,
 	filterVerdicts,
 	type ShownVerdict,
 } from "./verdicts.ts";
@@ -53,31 +53,31 @@ describe("filterVerdicts", () => {
 	});
 });
 
-test("countVerdicts counts each kind", () => {
-	expect(countVerdicts([...RECORDS, record(B, "Pass")])).toEqual({
-		Pass: 2,
-		Fail: 1,
-		Inconclusive: 1,
+describe("exactVerifier", () => {
+	test("takes a whole address, in any case, with or without 0x", () => {
+		expect(exactVerifier(A.toLowerCase())).toBe(A);
+		expect(exactVerifier(` ${A.slice(2)} `)).toBe(A);
+	});
+
+	test("leaves part of an address to the client-side filter", () => {
+		expect(exactVerifier("0x7099")).toBeNull();
+		expect(exactVerifier("")).toBeNull();
 	});
 });
 
-test("earlierVerdicts gives a verifier's replaced verdicts, newest first", () => {
-	const event = (verifier: Address, reason: string): VerdictEvent => ({
-		verifier,
+test("earlierVerdicts gives the replaced verdicts, newest first", () => {
+	const event = (reason: string): VerdictEvent => ({
+		verifier: A,
 		verdict: "Inconclusive",
 		reason,
 		blockNumber: 1n,
 		timestamp: 1n,
 	});
-	const history = [
-		event(A, "first"),
-		event(B, "other"),
-		event(A, "second"),
-		event(A, "current"),
-	];
-	expect(earlierVerdicts(history, A).map((e) => e.reason)).toEqual([
+	const history = [event("first"), event("second"), event("current")];
+	expect(earlierVerdicts(history).map((e) => e.reason)).toEqual([
 		"second",
 		"first",
 	]);
-	expect(earlierVerdicts(history, B)).toEqual([]);
+	expect(earlierVerdicts([event("current")])).toEqual([]);
+	expect(earlierVerdicts([])).toEqual([]);
 });

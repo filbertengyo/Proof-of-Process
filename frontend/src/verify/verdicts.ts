@@ -1,8 +1,9 @@
-// Filtering and grouping a session's verdicts for display. Anyone can give a verdict from as many addresses as they
-// like, so the page never ranks or weighs them: it shows each verifier's verdict, and the viewer narrows the list down
-// with an ordinary filter (by verdict, by verifier address) that isn't saved anywhere.
+// Filtering a session's verdicts for display. Anyone can give a verdict from as many addresses as they like, so the
+// page never ranks or weighs them, and it reads them a page at a time rather than all at once. The viewer narrows the
+// list down with an ordinary filter that isn't saved anywhere: by verdict and by part of a verifier's address, over
+// the verdicts loaded so far; or, given a whole address, by asking the contract for that verifier's verdict directly.
 
-import { type Address, isAddressEqual } from "viem";
+import { type Address, getAddress, isAddress } from "viem";
 import type {
 	Verdict,
 	VerdictEvent,
@@ -15,6 +16,9 @@ export const SHOWN_VERDICTS: readonly ShownVerdict[] = [
 	"Fail",
 	"Inconclusive",
 ];
+
+/** How many verdicts the session view reads at a time. */
+export const VERDICT_PAGE = 50;
 
 export interface VerdictFilter {
 	/** Verdicts to show; all of them when empty. */
@@ -37,21 +41,18 @@ export function filterVerdicts(
 	);
 }
 
-/** How many current verdicts there are of each kind: a raw count, not a score. */
-export function countVerdicts(
-	records: readonly VerdictRecord[],
-): Record<ShownVerdict, number> {
-	const counts = { Pass: 0, Fail: 0, Inconclusive: 0 };
-	for (const r of records) if (r.verdict !== "None") counts[r.verdict]++;
-	return counts;
+/** The verifier address the filter names in full, if it does: then its verdict can be asked for directly. */
+export function exactVerifier(text: string): Address | null {
+	const hex = `0x${text.trim().replace(/^0x/i, "")}`;
+	return /^0x[0-9a-fA-F]{40}$/.test(hex) && isAddress(hex, { strict: false })
+		? getAddress(hex)
+		: null;
 }
 
-/** The verdicts `verifier` gave before its current one, newest first. */
+/** The verdicts a verifier gave before its current one, newest first, from its own history (oldest first). */
 export function earlierVerdicts(
 	history: readonly VerdictEvent[],
-	verifier: Address,
 ): VerdictEvent[] {
-	const own = history.filter((e) => isAddressEqual(e.verifier, verifier));
 	// The last event is the current verdict, which the contract also returns.
-	return own.slice(0, -1).reverse();
+	return history.slice(0, -1).reverse();
 }

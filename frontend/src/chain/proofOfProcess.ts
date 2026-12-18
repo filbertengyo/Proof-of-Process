@@ -180,37 +180,55 @@ export interface VerdictRecord {
 	reason: string;
 }
 
-const VERDICT_PAGE = 100n;
-
-/** Every verifier's current verdict on a session, in the order they first gave one. */
-export async function readVerdicts(
-	sessionId: bigint,
-): Promise<VerdictRecord[]> {
-	const client = publicClient();
-	const address = contractAddress();
-	const count = await client.readContract({
-		address,
+/** How many verifiers have given a verdict on a session. */
+export function readVerdictCount(sessionId: bigint): Promise<bigint> {
+	return publicClient().readContract({
+		address: contractAddress(),
 		abi: proofOfProcessAbi,
 		functionName: "verdictCountOf",
 		args: [sessionId],
 	});
-	const pages: Promise<readonly RawVerdict[]>[] = [];
-	for (let offset = 0n; offset < count; offset += VERDICT_PAGE) {
-		pages.push(
-			client.readContract({
-				address,
-				abi: proofOfProcessAbi,
-				functionName: "verdictsOf",
-				args: [sessionId, offset, VERDICT_PAGE],
-			}),
-		);
-	}
-	return (await Promise.all(pages)).flat().map((v) => ({
+}
+
+/**
+ * Up to `limit` verifiers' current verdicts on a session, from position `offset` in the order they first gave one.
+ * Anyone can add verdicts from many addresses, so read them a page at a time.
+ */
+export async function readVerdictPage(
+	sessionId: bigint,
+	offset: bigint,
+	limit: bigint,
+): Promise<VerdictRecord[]> {
+	const page = await publicClient().readContract({
+		address: contractAddress(),
+		abi: proofOfProcessAbi,
+		functionName: "verdictsOf",
+		args: [sessionId, offset, limit],
+	});
+	return page.map(toRecord);
+}
+
+/** The current verdict of each of `verifiers`, in the same order; verdict "None" for one that gave none. */
+export async function readVerdictsFrom(
+	sessionId: bigint,
+	verifiers: Address[],
+): Promise<VerdictRecord[]> {
+	const records = await publicClient().readContract({
+		address: contractAddress(),
+		abi: proofOfProcessAbi,
+		functionName: "verdictsFrom",
+		args: [sessionId, verifiers],
+	});
+	return records.map(toRecord);
+}
+
+function toRecord(v: RawVerdict): VerdictRecord {
+	return {
 		verifier: v.verifier,
 		verdict: VERDICTS[v.verdict] ?? "None",
 		timestamp: v.timestamp,
 		reason: v.reason,
-	}));
+	};
 }
 
 interface RawVerdict {
@@ -243,16 +261,20 @@ export interface VerdictEvent {
 	timestamp: bigint;
 }
 
-/** Every verdict ever given on a session, oldest first. */
+/**
+ * Every verdict `verifier` ever gave on a session, oldest first: the last is its current one. Both are indexed in the
+ * event, so the node's log index finds them without reading other verifiers' verdicts.
+ */
 export async function readVerdictHistory(
 	sessionId: bigint,
+	verifier: Address,
 ): Promise<VerdictEvent[]> {
 	const client = publicClient();
 	const logs = await client.getContractEvents({
 		address: contractAddress(),
 		abi: proofOfProcessAbi,
 		eventName: "VerdictSubmitted",
-		args: { sessionId },
+		args: { sessionId, verifier },
 		fromBlock: "earliest",
 	});
 	const times = await blockTimes(logs.map((l) => l.blockNumber));

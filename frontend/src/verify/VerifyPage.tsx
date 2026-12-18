@@ -2,7 +2,8 @@
 // artist's address or a perceptual hash; an image can be dropped or picked instead, and is looked up by its
 // perceptual hash. The query lives in the URL (?session=, ?artist=, ?phash=), so a result can be shared.
 //
-// Searching by artist or by image reads every matching event from the chain in this browser: there is no indexer.
+// Searches by artist use the node's log index (the artist is an indexed event field). Searches by image can't: every
+// finished work's hash is downloaded and compared here (see frontend/README.md, "How searches scale").
 
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {

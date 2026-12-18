@@ -1,7 +1,10 @@
 // A list of sessions on /verify, for searches that can find several: by artist, or by image. Each row links to the
-// session's own view.
+// session's own view. Showing a session takes two reads (its record and its verdict counts), so the list shows
+// SESSION_PAGE at a time and reads the next page only when asked: an artist with hundreds of sessions costs no more
+// to open than one with a few.
 
 import { Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { errorMessage } from "#/chain/errors.ts";
 import {
 	type OnChainSession,
@@ -10,6 +13,8 @@ import {
 } from "#/chain/proofOfProcess.ts";
 import { Badge, formatTime, STATUS_CLASS, STATUS_LABEL } from "./format.tsx";
 import { useAsync } from "./useAsync.ts";
+
+export const SESSION_PAGE = 20;
 
 export interface ListedSession {
 	sessionId: bigint;
@@ -43,10 +48,45 @@ export function SessionList({
 	empty: string;
 }) {
 	const key = items.map((i) => `${i.sessionId}:${i.distance ?? ""}`).join(",");
+	const [pages, setPages] = useState(1);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new list starts again from its first page.
+	useEffect(() => setPages(1), [key]);
+
+	if (items.length === 0) {
+		return <p className="text-sm text-gray-600">{empty}</p>;
+	}
+	const shown = Math.min(items.length, pages * SESSION_PAGE);
+	return (
+		<div className="flex flex-col gap-2">
+			<p className="text-xs text-gray-500">
+				{items.length === 1 ? "1 session" : `${items.length} sessions`}
+				{shown < items.length ? `, showing the first ${shown}` : ""}
+			</p>
+			{Array.from({ length: Math.ceil(shown / SESSION_PAGE) }, (_, page) => (
+				<SessionPage
+					// biome-ignore lint/suspicious/noArrayIndexKey: pages only ever grow at the end.
+					key={page}
+					items={items.slice(page * SESSION_PAGE, (page + 1) * SESSION_PAGE)}
+				/>
+			))}
+			{shown < items.length && (
+				<button
+					type="button"
+					onClick={() => setPages((n) => n + 1)}
+					className="self-start rounded border border-gray-300 bg-white px-3 py-1 text-sm hover:bg-gray-100"
+				>
+					Show {Math.min(SESSION_PAGE, items.length - shown)} more
+				</button>
+			)}
+		</div>
+	);
+}
+
+/** One page of the list, read when it is first shown. */
+function SessionPage({ items }: { items: ListedSession[] }) {
+	const key = items.map((i) => `${i.sessionId}:${i.distance ?? ""}`).join(",");
 	const state = useAsync(() => loadRows(items), key);
 
-	if (items.length === 0)
-		return <p className="text-sm text-gray-600">{empty}</p>;
 	if (state.kind === "loading") {
 		return (
 			<p className="text-sm text-gray-500">Reading {items.length} sessions…</p>
