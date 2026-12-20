@@ -49,6 +49,11 @@ export interface StoredSession {
 	 * where to return the funds if the tab closed before the session was recorded as open (see refundAddress).
 	 */
 	fundedBy?: Address;
+	/**
+	 * The openSession transaction, saved as soon as it is sent. If the tab closes before the session is recorded as
+	 * open, the next load looks it up and picks the session up again (see adoptPendingOpen).
+	 */
+	openTx?: Hex;
 }
 
 /** Where this session key's leftover ETH goes: the session's artist, or whoever was to fund it if it never opened. */

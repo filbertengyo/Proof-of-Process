@@ -27,6 +27,7 @@ import { CheckpointScheduler } from "./checkpoints.ts";
 import { GasStatus } from "./GasStatus.tsx";
 import { NewSessionForm } from "./NewSessionForm.tsx";
 import {
+	adoptPendingOpen,
 	contractCheckpointChain,
 	finalizeOnChain,
 	openOnChain,
@@ -251,16 +252,18 @@ export function DrawPage() {
 			// Stored before openSession is sent, so the session key, which openSession funds, can't be lost to a
 			// closed tab. Not current yet: an unopened session is never resumed.
 			await storeRef.current?.keep(next.session);
-			next.session.chain = await openOnChain(
-				signer,
-				next.session,
-				setOpening,
-				async (artist) => {
-					// Saved before the funds are sent, so they can be returned to this address if the tab closes.
+			next.session.chain = await openOnChain(signer, next.session, setOpening, {
+				// Saved before the funds are sent, so they can be returned to this address if the tab closes.
+				onArtist: async (artist) => {
 					next.session.fundedBy = artist;
 					await storeRef.current?.keep(next.session);
 				},
-			);
+				// And the transaction as soon as it is sent, so a closed tab doesn't strand an opened session.
+				onSent: async (hash) => {
+					next.session.openTx = hash;
+					await storeRef.current?.keep(next.session);
+				},
+			});
 			setCheckedKey(next.session.chain.artist);
 			setOpening(null);
 			show(next);
@@ -283,10 +286,20 @@ export function DrawPage() {
 				console.error("Session storage is unavailable", err);
 				setSaveState("unavailable");
 			}
-			const stored = await storeRef.current?.current().catch((err) => {
+			let stored = await storeRef.current?.current().catch((err) => {
 				console.error("Could not load the saved session", err);
 				return undefined;
 			});
+			// A tab closed while openSession was pending leaves no current session; pick up the one that opened.
+			if (!stored && storeRef.current) {
+				stored = await adoptPendingOpen(storeRef.current).catch((err) => {
+					console.error(
+						"Could not look up a session that was being opened",
+						err,
+					);
+					return undefined;
+				});
+			}
 			// The chain has the last word: a session that already ended there is recorded as ended here (so it can't
 			// be withdrawn after being finalized), and one on another chain or contract can't go on.
 			const check =

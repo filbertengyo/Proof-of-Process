@@ -88,6 +88,53 @@ export async function waitOpened(
 	return { sessionId: opened.args.sessionId, block: receipt.blockNumber };
 }
 
+/** What became of an openSession transaction sent earlier, possibly by a tab that has since closed. */
+export type OpenOutcome =
+	| { kind: "opened"; sessionId: bigint; artist: Address; block: bigint }
+	/** Not mined yet. */
+	| { kind: "pending" }
+	/** Reverted, or never reached the chain (dropped, or sent to another chain). */
+	| { kind: "failed" };
+
+/**
+ * Looks up the openSession transaction `hash` for `sessionKey`, waiting up to `waitMs` for one that is still pending.
+ * Only a SessionOpened event from this contract naming `sessionKey` counts as opened.
+ */
+export async function lookupOpened(
+	hash: Hex,
+	sessionKey: Address,
+	waitMs = 30_000,
+): Promise<OpenOutcome> {
+	const client = publicClient();
+	const receipt = await client
+		.getTransactionReceipt({ hash })
+		.catch(() => undefined);
+	let mined = receipt;
+	if (!mined) {
+		const tx = await client.getTransaction({ hash }).catch(() => undefined);
+		if (!tx) return { kind: "failed" };
+		mined = await client
+			.waitForTransactionReceipt({ hash, timeout: waitMs })
+			.catch(() => undefined);
+		if (!mined) return { kind: "pending" };
+	}
+	if (mined.status !== "success") return { kind: "failed" };
+	const contract = contractAddress().toLowerCase();
+	const logs = mined.logs.filter((l) => l.address.toLowerCase() === contract);
+	const opened = parseEventLogs({
+		abi: proofOfProcessAbi,
+		eventName: "SessionOpened",
+		logs,
+	}).find((e) => e.args.sessionKey.toLowerCase() === sessionKey.toLowerCase());
+	if (!opened) return { kind: "failed" };
+	return {
+		kind: "opened",
+		sessionId: opened.args.sessionId,
+		artist: opened.args.artist,
+		block: mined.blockNumber,
+	};
+}
+
 export function sendSubmitCheckpoint(
 	sessionKey: LocalAccount,
 	sessionId: bigint,

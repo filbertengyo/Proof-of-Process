@@ -7,6 +7,7 @@ import { publicClient } from "#/chain/client.ts";
 import {
 	contractRef,
 	isOutOfFunds,
+	lookupOpened,
 	readSession,
 	revertName,
 	sendFinalizeSession,
@@ -20,7 +21,8 @@ import {
 import type { ArtistSigner } from "#/keys/artist.ts";
 import { sessionKeyAccount } from "#/keys/session.ts";
 import { topUpAmount } from "./gas.ts";
-import type { OnChain, StoredSession } from "./session.ts";
+import { type OnChain, type StoredSession, sessionStatus } from "./session.ts";
+import type { SessionStore } from "./store.ts";
 import type { CheckpointChain } from "./submitter.ts";
 
 type Progress = (detail: string) => void;
@@ -33,22 +35,59 @@ export async function openOnChain(
 	signer: ArtistSigner,
 	session: StoredSession,
 	progress: Progress,
-	/** Called with the artist's address before openSession is sent, so the funds can be traced if the tab closes. */
-	onArtist: (artist: Address) => Promise<void> = async () => {},
+	hooks: {
+		/** Called with the artist's address before openSession is sent, so the funds can be traced if the tab closes. */
+		onArtist?: (artist: Address) => Promise<void>;
+		/** Called with the transaction hash as soon as it is sent, so the session can be picked up if the tab closes. */
+		onSent?: (hash: Hex) => Promise<void>;
+	} = {},
 ): Promise<OnChain> {
 	const ref = await contractRef();
 	const value = topUpAmount(await publicClient().getGasPrice());
 	progress("Waiting for your artist key…");
 	const { hash, artist } = await signer.withClient(async (client) => {
-		await onArtist(client.account.address);
+		await hooks.onArtist?.(client.account.address);
 		return {
 			hash: await sendOpenSession(client, session.sessionKey.address, value),
 			artist: client.account.address,
 		};
 	});
+	await hooks.onSent?.(hash);
 	progress("Waiting for openSession to be confirmed…");
 	const { sessionId, block } = await waitOpened(hash);
 	return { ...ref, sessionId, artist, openedAtBlock: block };
+}
+
+/**
+ * Picks up a session whose tab closed while its openSession was pending: the newest stored session that has a sent
+ * openSession transaction but was never recorded as open. If the transaction opened it, the session gets its on-chain
+ * identity and becomes current, so it is resumed like any other. Returns it, or undefined if there is none (a
+ * transaction still pending after the wait is tried again on the next load; one that failed is left for the funds
+ * recovery on the start page).
+ */
+export async function adoptPendingOpen(
+	store: SessionStore,
+	lookup: typeof lookupOpened = lookupOpened,
+	ref: () => Promise<{ chainId: bigint; contract: Address }> = contractRef,
+): Promise<StoredSession | undefined> {
+	const candidates = (await store.all())
+		.filter((s) => !s.chain && s.openTx && sessionStatus(s) === "open")
+		.sort((a, b) => b.createdAt - a.createdAt);
+	for (const session of candidates) {
+		const { openTx } = session;
+		if (!openTx) continue;
+		const outcome = await lookup(openTx, session.sessionKey.address);
+		if (outcome.kind !== "opened") continue;
+		session.chain = {
+			...(await ref()),
+			sessionId: outcome.sessionId,
+			artist: outcome.artist,
+			openedAtBlock: outcome.block,
+		};
+		await store.save(session);
+		return session;
+	}
+	return undefined;
 }
 
 /**
