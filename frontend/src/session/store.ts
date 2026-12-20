@@ -35,6 +35,12 @@ export class SessionStore {
 		return request<StoredSession | undefined>(tx.objectStore(SESSIONS).get(id));
 	}
 
+	/** Every stored session, whatever its state. */
+	async all(): Promise<StoredSession[]> {
+		const tx = this.db.transaction(SESSIONS, "readonly");
+		return request(tx.objectStore(SESSIONS).getAll());
+	}
+
 	async get(id: string): Promise<StoredSession | undefined> {
 		const tx = this.db.transaction(SESSIONS, "readonly");
 		return request(tx.objectStore(SESSIONS).get(id));

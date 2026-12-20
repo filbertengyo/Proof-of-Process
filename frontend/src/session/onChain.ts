@@ -2,7 +2,7 @@
 // and returning the session key's leftover gas money. Artist transactions only sign while the artist key is held and
 // wait for their receipt after it is dropped.
 
-import type { Hex } from "viem";
+import type { Address, Hex } from "viem";
 import { publicClient } from "#/chain/client.ts";
 import {
 	contractRef,
@@ -33,14 +33,19 @@ export async function openOnChain(
 	signer: ArtistSigner,
 	session: StoredSession,
 	progress: Progress,
+	/** Called with the artist's address before openSession is sent, so the funds can be traced if the tab closes. */
+	onArtist: (artist: Address) => Promise<void> = async () => {},
 ): Promise<OnChain> {
 	const ref = await contractRef();
 	const value = topUpAmount(await publicClient().getGasPrice());
 	progress("Waiting for your artist key…");
-	const { hash, artist } = await signer.withClient(async (client) => ({
-		hash: await sendOpenSession(client, session.sessionKey.address, value),
-		artist: client.account.address,
-	}));
+	const { hash, artist } = await signer.withClient(async (client) => {
+		await onArtist(client.account.address);
+		return {
+			hash: await sendOpenSession(client, session.sessionKey.address, value),
+			artist: client.account.address,
+		};
+	});
 	progress("Waiting for openSession to be confirmed…");
 	const { sessionId, block } = await waitOpened(hash);
 	return { ...ref, sessionId, artist, openedAtBlock: block };

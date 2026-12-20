@@ -44,6 +44,16 @@ export interface StoredSession {
 	 * (or was stored before the Canvas used the chain) and isn't resumed.
 	 */
 	chain?: OnChain;
+	/**
+	 * The address whose key was asked to fund the session key in openSession, saved before that is sent. It says
+	 * where to return the funds if the tab closed before the session was recorded as open (see refundAddress).
+	 */
+	fundedBy?: Address;
+}
+
+/** Where this session key's leftover ETH goes: the session's artist, or whoever was to fund it if it never opened. */
+export function refundAddress(session: StoredSession): Address | undefined {
+	return session.chain?.artist ?? session.fundedBy;
 }
 
 /** A session's on-chain identity: what its checkpoint hashes are tied to. */

@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { RecoverFunds } from "#/session/RecoverFunds.tsx";
 
 export const Route = createFileRoute("/")({ component: Home });
 
@@ -21,6 +22,7 @@ function Home() {
 						Verify a work
 					</Link>
 				</div>
+				<RecoverFunds />
 			</div>
 		</main>
 	);

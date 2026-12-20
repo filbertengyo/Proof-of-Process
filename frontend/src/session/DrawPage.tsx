@@ -251,7 +251,16 @@ export function DrawPage() {
 			// Stored before openSession is sent, so the session key, which openSession funds, can't be lost to a
 			// closed tab. Not current yet: an unopened session is never resumed.
 			await storeRef.current?.keep(next.session);
-			next.session.chain = await openOnChain(signer, next.session, setOpening);
+			next.session.chain = await openOnChain(
+				signer,
+				next.session,
+				setOpening,
+				async (artist) => {
+					// Saved before the funds are sent, so they can be returned to this address if the tab closes.
+					next.session.fundedBy = artist;
+					await storeRef.current?.keep(next.session);
+				},
+			);
 			setCheckedKey(next.session.chain.artist);
 			setOpening(null);
 			show(next);
