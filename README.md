@@ -1,8 +1,12 @@
 # Proof of Process
 
 Proof of Process records how a digital artwork was made. While the artist draws, the Canvas app captures the process
-(strokes, timing, pressure, undo/redo, layers) and cuts it into checkpoints. Each checkpoint's hash is chained to the
+(strokes, fills, timing, pressure, layers) and cuts it into checkpoints. Each checkpoint's hash is chained to the
 previous one on-chain, so the recorded process can't later be reordered, edited or shortened without it showing.
+
+- **User guide:** [docs/user-guide.md](docs/user-guide.md)
+- **Demo video:** TODO: add video link
+- **Experiments:** [experiments/](experiments/README.md) (mutation detection, verification time and checkpoint rules)
 
 ## Design
 
