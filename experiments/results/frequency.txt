@@ -1,0 +1,20 @@
+== all logs
+
+sessions 11, actions 646 (addLayer 11, selectLayer 11, stroke 529, resume 1, fill 94), resumes 1
+duration s (p50 / p95 / max):       285.4 / 411.3 / 411.3
+stroke length s:                    1.0 / 3.8 / 14.3
+points per stroke:                  95 / 476 / 2575
+pause between actions s:            1.3 / 13.7 / 100.9
+
+rule           ckpts         gas  gas/min  slice B p50/max  total KB  actions/ckpt  uncommitted s p50/p95/max  in stroke  gap<2s  gap<12s
+actions:10        69   5,011,000   94,650   69298 / 379073    5245.9           9.4        15.2 / 56.8 / 171.3          0       0        8
+actions:50        19   2,161,000   40,818  328236 / 654981    5243.4          34.0       76.9 / 228.5 / 411.3          0       0        0
+interval:10s     269  16,411,000  309,980   13282 / 182707    5256.1           2.4          4.6 / 9.8 / 140.9         60       2      226
+interval:30s     103   6,949,000  131,256   51409 / 319146    5247.6           6.3        14.8 / 29.7 / 152.6         26       0        2
+idle:2s          247  15,157,000  286,294   13080 / 194462    5255.0           2.6         3.9 / 18.3 / 148.1          0       1      142
+idle:5s          138   8,944,000  168,939   21440 / 374824    5249.4           4.7        11.8 / 37.9 / 152.6          0       0       31
+hybrid:2s/30s    256  15,670,000  295,983   12852 / 194462    5255.4           2.5         3.7 / 13.8 / 148.1          2       1      148
+hybrid:5s/1m     141   9,115,000  172,169   21440 / 334033    5249.6           4.6        11.6 / 36.6 / 152.6          1       0       33
+
+Gas is estimated from the measured cost per checkpoint. Uncommitted times run to when a checkpoint is made, not
+to when it is confirmed. The session is taken to end right after its last action.

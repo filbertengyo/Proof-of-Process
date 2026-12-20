@@ -1,0 +1,380 @@
+{
+ "sessions": [
+  {
+   "bytes": 655240,
+   "checkpoints": 5,
+   "session": "s00"
+  },
+  {
+   "bytes": 138427,
+   "checkpoints": 6,
+   "session": "s01"
+  },
+  {
+   "bytes": 302331,
+   "checkpoints": 7,
+   "session": "s02"
+  },
+  {
+   "bytes": 542217,
+   "checkpoints": 8,
+   "session": "s03"
+  },
+  {
+   "bytes": 397650,
+   "checkpoints": 9,
+   "session": "s04"
+  },
+  {
+   "bytes": 639147,
+   "checkpoints": 10,
+   "session": "s05"
+  },
+  {
+   "bytes": 388907,
+   "checkpoints": 5,
+   "session": "s06"
+  },
+  {
+   "bytes": 413067,
+   "checkpoints": 6,
+   "session": "s07"
+  },
+  {
+   "bytes": 484612,
+   "checkpoints": 7,
+   "session": "s08"
+  },
+  {
+   "bytes": 620711,
+   "checkpoints": 8,
+   "session": "s09"
+  },
+  {
+   "bytes": 790077,
+   "checkpoints": 9,
+   "session": "s10"
+  }
+ ],
+ "valid": [
+  {
+   "class": "Undetected",
+   "reason": "integrity ok (5 checkpoints, 37 actions); 34 strokes, 9142 points over 6.9 min; timing, pauses and pressure vary like hand input",
+   "session": "s00",
+   "verdict": "Pass"
+  },
+  {
+   "class": "Undetected",
+   "reason": "integrity ok (6 checkpoints, 26 actions); 17 strokes, 1923 points over 2.4 min; timing, pauses and pressure vary like hand input",
+   "session": "s01",
+   "verdict": "Pass"
+  },
+  {
+   "class": "Undetected",
+   "reason": "integrity ok (7 checkpoints, 33 actions); 31 strokes, 4207 points over 2.3 min; timing, pauses and pressure vary like hand input",
+   "session": "s02",
+   "verdict": "Pass"
+  },
+  {
+   "class": "Undetected",
+   "reason": "integrity ok (8 checkpoints, 71 actions); 69 strokes, 7524 points over 4.4 min; timing, pauses and pressure vary like hand input",
+   "session": "s03",
+   "verdict": "Pass"
+  },
+  {
+   "class": "Undetected",
+   "reason": "integrity ok (9 checkpoints, 63 actions); 55 strokes, 5473 points over 4.7 min; timing, pauses and pressure vary like hand input",
+   "session": "s04",
+   "verdict": "Pass"
+  },
+  {
+   "class": "Undetected",
+   "reason": "integrity ok (10 checkpoints, 89 actions); 75 strokes, 8826 points over 6.5 min; timing, pauses and pressure vary like hand input",
+   "session": "s05",
+   "verdict": "Pass"
+  },
+  {
+   "class": "Undetected",
+   "reason": "integrity ok (5 checkpoints, 59 actions); 34 strokes, 5364 points over 4.4 min; timing, pauses and pressure vary like hand input",
+   "session": "s06",
+   "verdict": "Pass"
+  },
+  {
+   "class": "Undetected",
+   "reason": "integrity ok (6 checkpoints, 86 actions); 81 strokes, 5654 points over 4.8 min; timing, pauses and pressure vary like hand input",
+   "session": "s07",
+   "verdict": "Pass"
+  },
+  {
+   "class": "Undetected",
+   "reason": "integrity ok (7 checkpoints, 57 actions); 39 strokes, 6722 points over 5.2 min; timing, pauses and pressure vary like hand input",
+   "session": "s08",
+   "verdict": "Pass"
+  },
+  {
+   "class": "Undetected",
+   "reason": "integrity ok (8 checkpoints, 58 actions); 43 strokes, 8595 points over 5.7 min; timing, pauses and pressure vary like hand input",
+   "session": "s09",
+   "verdict": "Pass"
+  },
+  {
+   "class": "Undetected",
+   "reason": "integrity ok (9 checkpoints, 67 actions); 51 strokes, 11031 points over 5.6 min; timing, pauses and pressure vary like hand input",
+   "session": "s10",
+   "verdict": "Pass"
+  }
+ ],
+ "kinds": [
+  {
+   "kind": "M1 digit of a number in a middle slice changed",
+   "cases": 110,
+   "fail": 110,
+   "inconclusive": 0,
+   "undetected": 0,
+   "other": 0,
+   "baselineCaught": 0,
+   "sampleReasons": [
+    "checkpoint 3: slice isn't a list of actions (invalid character '5' after object key:value pair)",
+    "checkpoint 1 doesn't match its on-chain hash"
+   ]
+  },
+  {
+   "kind": "M1b random bit of a middle slice flipped",
+   "cases": 110,
+   "fail": 110,
+   "inconclusive": 0,
+   "undetected": 0,
+   "other": 0,
+   "baselineCaught": 0,
+   "sampleReasons": [
+    "checkpoint 2 doesn't match its on-chain hash",
+    "checkpoint 2: slice isn't a list of actions (invalid character '*' looking for beginning of object key string)"
+   ]
+  },
+  {
+   "kind": "M2 two checkpoints swapped",
+   "cases": 110,
+   "fail": 110,
+   "inconclusive": 0,
+   "undetected": 0,
+   "other": 0,
+   "baselineCaught": 0,
+   "sampleReasons": [
+    "checkpoint 0 doesn't match its on-chain hash",
+    "checkpoint 0 doesn't match its on-chain hash"
+   ]
+  },
+  {
+   "kind": "M3a a middle checkpoint's files deleted (hole)",
+   "cases": 110,
+   "fail": 0,
+   "inconclusive": 110,
+   "undetected": 0,
+   "other": 0,
+   "baselineCaught": 0,
+   "sampleReasons": [
+    "checkpoint 1: raw files unavailable: checkpoint 1",
+    "checkpoint 1: raw files unavailable: checkpoint 1"
+   ]
+  },
+  {
+   "kind": "M3b a middle checkpoint removed, later ones renumbered",
+   "cases": 110,
+   "fail": 110,
+   "inconclusive": 0,
+   "undetected": 0,
+   "other": 0,
+   "baselineCaught": 0,
+   "sampleReasons": [
+    "checkpoint 2 doesn't match its on-chain hash",
+    "checkpoint 1 doesn't match its on-chain hash"
+   ]
+  },
+  {
+   "kind": "M4 files of another session presented as this one's",
+   "cases": 100,
+   "fail": 100,
+   "inconclusive": 0,
+   "undetected": 0,
+   "other": 0,
+   "baselineCaught": 0,
+   "sampleReasons": [
+    "checkpoint 0 doesn't match its on-chain hash",
+    "checkpoint 0 doesn't match its on-chain hash"
+   ]
+  },
+  {
+   "kind": "M5a final slice replaced by another work's final slice",
+   "cases": 110,
+   "fail": 110,
+   "inconclusive": 0,
+   "undetected": 0,
+   "other": 0,
+   "baselineCaught": 110,
+   "sampleReasons": [
+    "checkpoint 4 doesn't match its on-chain hash",
+    "checkpoint 4 doesn't match its on-chain hash"
+   ]
+  },
+  {
+   "kind": "M5b extra stroke appended to the final slice",
+   "cases": 110,
+   "fail": 110,
+   "inconclusive": 0,
+   "undetected": 0,
+   "other": 0,
+   "baselineCaught": 110,
+   "sampleReasons": [
+    "checkpoint 4 doesn't match its on-chain hash",
+    "checkpoint 4 doesn't match its on-chain hash"
+   ]
+  },
+  {
+   "kind": "M6 canvas size in one header changed",
+   "cases": 110,
+   "fail": 110,
+   "inconclusive": 0,
+   "undetected": 0,
+   "other": 0,
+   "baselineCaught": 0,
+   "sampleReasons": [
+    "checkpoint 4 doesn't match its on-chain hash",
+    "checkpoint 1 doesn't match its on-chain hash"
+   ]
+  }
+ ],
+ "timing": [
+  {
+   "session": "s00",
+   "checkpoints": 5,
+   "bytes": 655240,
+   "runs": 20,
+   "meanMs": 5.69335,
+   "medianMs": 5.5120000000000005,
+   "minMs": 5.282,
+   "maxMs": 7.606,
+   "verdict": "Pass",
+   "reason": "integrity ok (5 checkpoints, 37 actions); 34 strokes, 9142 points over 6.9 min; timing, pauses and pressure vary like hand input"
+  },
+  {
+   "session": "s01",
+   "checkpoints": 6,
+   "bytes": 138427,
+   "runs": 20,
+   "meanMs": 1.2504499999999998,
+   "medianMs": 1.2069999999999999,
+   "minMs": 1.148,
+   "maxMs": 1.675,
+   "verdict": "Pass",
+   "reason": "integrity ok (6 checkpoints, 26 actions); 17 strokes, 1923 points over 2.4 min; timing, pauses and pressure vary like hand input"
+  },
+  {
+   "session": "s02",
+   "checkpoints": 7,
+   "bytes": 302331,
+   "runs": 20,
+   "meanMs": 2.78135,
+   "medianMs": 2.617,
+   "minMs": 2.439,
+   "maxMs": 4.488,
+   "verdict": "Pass",
+   "reason": "integrity ok (7 checkpoints, 33 actions); 31 strokes, 4207 points over 2.3 min; timing, pauses and pressure vary like hand input"
+  },
+  {
+   "session": "s03",
+   "checkpoints": 8,
+   "bytes": 542217,
+   "runs": 20,
+   "meanMs": 4.9946,
+   "medianMs": 4.781000000000001,
+   "minMs": 4.523,
+   "maxMs": 6.431,
+   "verdict": "Pass",
+   "reason": "integrity ok (8 checkpoints, 71 actions); 69 strokes, 7524 points over 4.4 min; timing, pauses and pressure vary like hand input"
+  },
+  {
+   "session": "s04",
+   "checkpoints": 9,
+   "bytes": 397650,
+   "runs": 20,
+   "meanMs": 3.6247999999999996,
+   "medianMs": 3.502,
+   "minMs": 3.283,
+   "maxMs": 4.596,
+   "verdict": "Pass",
+   "reason": "integrity ok (9 checkpoints, 63 actions); 55 strokes, 5473 points over 4.7 min; timing, pauses and pressure vary like hand input"
+  },
+  {
+   "session": "s05",
+   "checkpoints": 10,
+   "bytes": 639147,
+   "runs": 20,
+   "meanMs": 5.934750000000001,
+   "medianMs": 5.6850000000000005,
+   "minMs": 5.164,
+   "maxMs": 8.081,
+   "verdict": "Pass",
+   "reason": "integrity ok (10 checkpoints, 89 actions); 75 strokes, 8826 points over 6.5 min; timing, pauses and pressure vary like hand input"
+  },
+  {
+   "session": "s06",
+   "checkpoints": 5,
+   "bytes": 388907,
+   "runs": 20,
+   "meanMs": 3.73435,
+   "medianMs": 3.608,
+   "minMs": 3.495,
+   "maxMs": 4.494,
+   "verdict": "Pass",
+   "reason": "integrity ok (5 checkpoints, 59 actions); 34 strokes, 5364 points over 4.4 min; timing, pauses and pressure vary like hand input"
+  },
+  {
+   "session": "s07",
+   "checkpoints": 6,
+   "bytes": 413067,
+   "runs": 20,
+   "meanMs": 3.9384499999999996,
+   "medianMs": 3.7925,
+   "minMs": 3.573,
+   "maxMs": 5.461,
+   "verdict": "Pass",
+   "reason": "integrity ok (6 checkpoints, 86 actions); 81 strokes, 5654 points over 4.8 min; timing, pauses and pressure vary like hand input"
+  },
+  {
+   "session": "s08",
+   "checkpoints": 7,
+   "bytes": 484612,
+   "runs": 20,
+   "meanMs": 4.487400000000001,
+   "medianMs": 4.319,
+   "minMs": 4.101,
+   "maxMs": 6.265,
+   "verdict": "Pass",
+   "reason": "integrity ok (7 checkpoints, 57 actions); 39 strokes, 6722 points over 5.2 min; timing, pauses and pressure vary like hand input"
+  },
+  {
+   "session": "s09",
+   "checkpoints": 8,
+   "bytes": 620711,
+   "runs": 20,
+   "meanMs": 5.718349999999999,
+   "medianMs": 5.500500000000001,
+   "minMs": 5.31,
+   "maxMs": 8.121,
+   "verdict": "Pass",
+   "reason": "integrity ok (8 checkpoints, 58 actions); 43 strokes, 8595 points over 5.7 min; timing, pauses and pressure vary like hand input"
+  },
+  {
+   "session": "s10",
+   "checkpoints": 9,
+   "bytes": 790077,
+   "runs": 20,
+   "meanMs": 8.292849999999998,
+   "medianMs": 8.132,
+   "minMs": 6.814,
+   "maxMs": 10.933,
+   "verdict": "Pass",
+   "reason": "integrity ok (9 checkpoints, 67 actions); 51 strokes, 11031 points over 5.6 min; timing, pauses and pressure vary like hand input"
+  }
+ ]
+}
